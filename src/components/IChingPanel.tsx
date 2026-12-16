@@ -1,0 +1,480 @@
+import React, { useMemo, useState } from 'react';
+import { BookOpen, Clock, Coins, RefreshCw, Search, Sliders, BookmarkPlus } from 'lucide-react';
+import {
+  type DivinationResult,
+  HEXAGRAMS,
+  type Hexagram,
+  type LineValue,
+  analyzeDivination,
+  castByTime,
+  tossThreeCoins,
+} from '../engines/iching';
+
+interface IChingPanelProps {
+  onSaveHistory: (label: string, result: DivinationResult) => void;
+  loadedResult: DivinationResult | null;
+}
+
+const LINE_OPTIONS: { value: LineValue; label: string }[] = [
+  { value: 7, label: '7 · Thiếu Dương (— tĩnh)' },
+  { value: 8, label: '8 · Thiếu Âm (-- tĩnh)' },
+  { value: 9, label: '9 · Lão Dương (— động ○)' },
+  { value: 6, label: '6 · Lão Âm (-- động ✕)' },
+];
+
+const HexagramFigure: React.FC<{
+  bits: string;
+  movingLines?: number[];
+  rawLines?: LineValue[];
+}> = ({ bits, movingLines = [], rawLines }) => {
+  // Display top-to-bottom: Hào 6 (index 5) down to Hào 1 (index 0)
+  const indices = [5, 4, 3, 2, 1, 0];
+  return (
+    <div className="hex-lines" aria-label="Hình tượng 6 hào">
+      {indices.map((idx) => {
+        const isYang = bits[idx] === '1';
+        const isMoving = movingLines.includes(idx + 1);
+        const raw = rawLines?.[idx];
+        const mark = isMoving ? (raw === 9 ? '○' : '✕') : '';
+        return (
+          <div key={idx} className={`hex-line-row ${isMoving ? 'is-moving' : ''}`}>
+            <span style={{ fontSize: '0.68rem', color: 'var(--ink-muted)', width: 16, textAlign: 'right' }}>
+              {idx + 1}
+            </span>
+            <div className="hex-line-bar">
+              {isYang ? (
+                <div className="yang-bar" />
+              ) : (
+                <>
+                  <div className="yin-half" />
+                  <div className="yin-half" />
+                </>
+              )}
+            </div>
+            <span className="hex-line-mark">{mark}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+};
+
+export const IChingPanel: React.FC<IChingPanelProps> = ({ onSaveHistory, loadedResult }) => {
+  const [mode, setMode] = useState<'coins' | 'time' | 'manual' | 'lookup'>('coins');
+  const [question, setQuestion] = useState('Công việc và kế hoạch sắp tới nên tiến hay thủ?');
+  const [castLines, setCastLines] = useState<LineValue[]>(() => castByTime(new Date()));
+  const [manualLines, setManualLines] = useState<LineValue[]>([7, 8, 7, 9, 8, 7]);
+  const [lastCoins, setLastCoins] = useState<[number, number, number]>([3, 2, 3]);
+  const [isTossing, setIsTossing] = useState(false);
+  const [inProgressLines, setInProgressLines] = useState<LineValue[]>([]);
+  const [lookupQuery, setLookupQuery] = useState('');
+  const [selectedLookup, setSelectedLookup] = useState<Hexagram>(HEXAGRAMS[10]); // Địa Thiên Thái
+
+  React.useEffect(() => {
+    if (loadedResult) {
+      setQuestion(loadedResult.question);
+      setCastLines(loadedResult.lines);
+      setInProgressLines([]);
+      setMode('coins');
+    }
+  }, [loadedResult]);
+
+  const activeLines = mode === 'manual' ? manualLines : castLines;
+  const result = useMemo(
+    () => analyzeDivination(activeLines, question, mode === 'manual' ? 'manual' : mode === 'time' ? 'time' : 'coins'),
+    [activeLines, question, mode]
+  );
+
+  const handleTossOneLine = () => {
+    setIsTossing(true);
+    const { coins, value } = tossThreeCoins();
+    setLastCoins(coins);
+    setTimeout(() => setIsTossing(false), 260);
+
+    const next = [...inProgressLines, value];
+    if (next.length >= 6) {
+      setCastLines(next);
+      setInProgressLines([]);
+    } else {
+      setInProgressLines(next);
+    }
+  };
+
+  const handleQuickCast = () => {
+    setIsTossing(true);
+    const six: LineValue[] = [];
+    let finalCoins: [number, number, number] = [3, 2, 3];
+    for (let i = 0; i < 6; i++) {
+      const res = tossThreeCoins();
+      six.push(res.value);
+      finalCoins = res.coins;
+    }
+    setLastCoins(finalCoins);
+    setInProgressLines([]);
+    setCastLines(six);
+    setTimeout(() => setIsTossing(false), 260);
+  };
+
+  const handleCastByTime = () => {
+    const lines = castByTime(new Date());
+    setCastLines(lines);
+    setInProgressLines([]);
+  };
+
+  const filteredHexagrams = useMemo(() => {
+    const q = lookupQuery.trim().toLowerCase();
+    if (!q) return HEXAGRAMS;
+    return HEXAGRAMS.filter(
+      (h) =>
+        h.name.toLowerCase().includes(q) ||
+        h.shortName.toLowerCase().includes(q) ||
+        String(h.number) === q ||
+        h.hanzi.includes(q)
+    );
+  }, [lookupQuery]);
+
+  const tendencyTagClass = (t: Hexagram['tendency']) => {
+    if (t === 'Đại Cát') return 'tag-moc';
+    if (t === 'Cát') return 'tag-thuy';
+    if (t === 'Cẩn Trọng') return 'tag-vermilion';
+    return 'tag-ochre';
+  };
+
+  return (
+    <section aria-label="Gieo quẻ và tra cứu 64 Quẻ Kinh Dịch">
+      {/* Control Panel */}
+      <div className="panel-card">
+        <div className="section-header">
+          <h2>Kinh Dịch · Gieo Quẻ Lục Hào &amp; 64 Quẻ</h2>
+          {mode !== 'lookup' && (
+            <button
+              id="iching-save-btn"
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => onSaveHistory(`${result.primary.name} — ${result.question.slice(0, 32)}`, result)}
+            >
+              <BookmarkPlus size={15} />
+              Lưu quẻ
+            </button>
+          )}
+        </div>
+
+        {/* Mode Switcher */}
+        <div className="iching-mode-bar" role="tablist">
+          <button
+            id="iching-mode-coins"
+            type="button"
+            className={`btn btn-sm ${mode === 'coins' ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setMode('coins')}
+          >
+            <Coins size={15} />
+            Gieo 3 Đồng Xu
+          </button>
+          <button
+            id="iching-mode-time"
+            type="button"
+            className={`btn btn-sm ${mode === 'time' ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => {
+              setMode('time');
+              handleCastByTime();
+            }}
+          >
+            <Clock size={15} />
+            Mai Hoa (Thời Gian)
+          </button>
+          <button
+            id="iching-mode-manual"
+            type="button"
+            className={`btn btn-sm ${mode === 'manual' ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setMode('manual')}
+          >
+            <Sliders size={15} />
+            Nhập Hào Thủ Công
+          </button>
+          <button
+            id="iching-mode-lookup"
+            type="button"
+            className={`btn btn-sm ${mode === 'lookup' ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setMode('lookup')}
+          >
+            <BookOpen size={15} />
+            Tra Cứu 64 Quẻ
+          </button>
+        </div>
+
+        {mode !== 'lookup' && (
+          <div className="field">
+            <label htmlFor="iching-question">Việc cần hỏi (Tâm niệm trước khi gieo)</label>
+            <input
+              id="iching-question"
+              type="text"
+              value={question}
+              onChange={(e) => setQuestion(e.target.value)}
+              placeholder="Nhập câu hỏi rõ ràng, cụ thể..."
+            />
+          </div>
+        )}
+
+        {/* Coin Toss Stage */}
+        {mode === 'coins' && (
+          <div className="coin-stage">
+            <div className="coins-row">
+              {lastCoins.map((c, idx) => (
+                <div key={idx} className={`coin-disc ${isTossing ? 'is-tossing' : ''}`}>
+                  {c === 3 ? 'Ngửa' : 'Sấp'}
+                </div>
+              ))}
+              <div style={{ fontSize: '0.82rem', color: 'var(--ink-secondary)', marginLeft: '0.35rem' }}>
+                {inProgressLines.length > 0 ? (
+                  <>
+                    Đã gieo <strong>{inProgressLines.length}/6</strong> hào (Hào 1 → Hào 6)
+                  </>
+                ) : (
+                  <>Nhấn gieo từng hào hoặc gieo nhanh trọn bộ 6 hào</>
+                )}
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <button id="iching-toss-one" type="button" className="btn btn-secondary" onClick={handleTossOneLine}>
+                <Coins size={15} />
+                Gieo Hào {inProgressLines.length + 1}
+              </button>
+              <button id="iching-toss-all" type="button" className="btn btn-primary" onClick={handleQuickCast}>
+                <RefreshCw size={15} />
+                Gieo Nhanh 6 Hào
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Time Casting Stage */}
+        {mode === 'time' && (
+          <div className="coin-stage">
+            <div style={{ fontSize: '0.85rem', color: 'var(--ink-secondary)' }}>
+              Lập quẻ tự động theo thời điểm hiện tại (phương pháp Mai Hoa Dịch Số: Thượng Quái, Hạ Quái &amp; Hào Động).
+            </div>
+            <button id="iching-cast-now" type="button" className="btn btn-primary" onClick={handleCastByTime}>
+              <Clock size={15} />
+              Lập Quẻ Theo Giờ Hiện Tại
+            </button>
+          </div>
+        )}
+
+        {/* Manual Input Stage */}
+        {mode === 'manual' && (
+          <div className="manual-lines-grid">
+            {[5, 4, 3, 2, 1, 0].map((idx) => (
+              <div key={idx} className="field">
+                <label htmlFor={`manual-line-${idx}`}>Hào {idx + 1} {idx === 5 ? '(Thượng)' : idx === 0 ? '(Sơ)' : ''}</label>
+                <select
+                  id={`manual-line-${idx}`}
+                  value={manualLines[idx]}
+                  onChange={(e) => {
+                    const copy = [...manualLines];
+                    copy[idx] = Number(e.target.value) as LineValue;
+                    setManualLines(copy);
+                  }}
+                >
+                  {LINE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* 64 Hexagrams Lookup Mode */}
+        {mode === 'lookup' && (
+          <div>
+            <div className="field" style={{ marginBottom: '0.9rem' }}>
+              <label htmlFor="hex-search">Tìm theo tên quẻ, chữ Hán hoặc số thứ tự (1–64)</label>
+              <div style={{ position: 'relative' }}>
+                <Search
+                  size={15}
+                  style={{ position: 'absolute', left: 10, top: 11, color: 'var(--ink-muted)' }}
+                />
+                <input
+                  id="hex-search"
+                  type="text"
+                  style={{ paddingLeft: 32 }}
+                  value={lookupQuery}
+                  onChange={(e) => setLookupQuery(e.target.value)}
+                  placeholder="VD: Thái, Càn, 11, Ký Tế..."
+                />
+              </div>
+            </div>
+
+            <div className="lookup-grid">
+              {filteredHexagrams.map((h) => (
+                <button
+                  key={h.number}
+                  type="button"
+                  className="lookup-item"
+                  style={{
+                    borderColor: selectedLookup.number === h.number ? 'var(--accent-vermilion)' : undefined,
+                    background: selectedLookup.number === h.number ? 'var(--accent-vermilion-soft)' : undefined,
+                  }}
+                  onClick={() => setSelectedLookup(h)}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.73rem', color: 'var(--ink-muted)' }}>
+                      #{h.number}
+                    </span>
+                    <span style={{ fontFamily: 'var(--font-serif)', fontSize: '1.1rem', fontWeight: 700 }}>
+                      {h.hanzi}
+                    </span>
+                  </div>
+                  <div style={{ fontWeight: 600, fontSize: '0.86rem', marginTop: 2 }}>{h.name}</div>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--ink-secondary)' }}>
+                    {h.upperTrigram.symbol} {h.upperTrigram.nature} / {h.lowerTrigram.symbol} {h.lowerTrigram.nature}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Divination Result (Primary, Nuclear, Changed) */}
+      {mode !== 'lookup' ? (
+        <>
+          <div className="hexagram-trio">
+            {/* Quẻ Chủ */}
+            <div className="hex-card is-primary">
+              <span className="tag tag-vermilion">Quẻ Chủ (Hiện Tại)</span>
+              <span className="hex-hanzi">{result.primary.hanzi}</span>
+              <h3>
+                #{result.primary.number} {result.primary.name}
+              </h3>
+              <HexagramFigure
+                bits={result.primary.bits}
+                movingLines={result.movingLines}
+                rawLines={result.lines}
+              />
+              <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)' }}>
+                Thượng: {result.primary.upperTrigram.symbol} {result.primary.upperTrigram.name} (
+                {result.primary.upperTrigram.nature}) · Hạ: {result.primary.lowerTrigram.symbol}{' '}
+                {result.primary.lowerTrigram.name} ({result.primary.lowerTrigram.nature})
+              </div>
+              <span className={`tag ${tendencyTagClass(result.primary.tendency)}`}>{result.primary.tendency}</span>
+            </div>
+
+            {/* Quẻ Hổ */}
+            <div className="hex-card">
+              <span className="tag tag-ochre">Quẻ Hổ (Diễn Biến Ngầm)</span>
+              <span className="hex-hanzi">{result.nuclear.hanzi}</span>
+              <h3>
+                #{result.nuclear.number} {result.nuclear.name}
+              </h3>
+              <HexagramFigure bits={result.nuclear.bits} />
+              <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)' }}>
+                Thượng: {result.nuclear.upperTrigram.symbol} {result.nuclear.upperTrigram.name} · Hạ:{' '}
+                {result.nuclear.lowerTrigram.symbol} {result.nuclear.lowerTrigram.name}
+              </div>
+              <span className={`tag ${tendencyTagClass(result.nuclear.tendency)}`}>{result.nuclear.tendency}</span>
+            </div>
+
+            {/* Quẻ Biến */}
+            <div className="hex-card">
+              <span className="tag">Quẻ Biến (Xu Hướng Kết Cục)</span>
+              {result.changed ? (
+                <>
+                  <span className="hex-hanzi">{result.changed.hanzi}</span>
+                  <h3>
+                    #{result.changed.number} {result.changed.name}
+                  </h3>
+                  <HexagramFigure bits={result.changed.bits} />
+                  <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)' }}>
+                    Thượng: {result.changed.upperTrigram.symbol} {result.changed.upperTrigram.name} · Hạ:{' '}
+                    {result.changed.lowerTrigram.symbol} {result.changed.lowerTrigram.name}
+                  </div>
+                  <span className={`tag ${tendencyTagClass(result.changed.tendency)}`}>{result.changed.tendency}</span>
+                </>
+              ) : (
+                <div style={{ margin: 'auto 0', color: 'var(--ink-muted)', fontSize: '0.86rem', padding: '1rem' }}>
+                  Quẻ tĩnh — không có hào động, cục diện giữ nguyên theo Quẻ Chủ.
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Reading & Advice */}
+          <div className="panel-card" style={{ marginTop: '1.25rem' }}>
+            <div className="section-header">
+              <h2>Luận Giải Quẻ Dịch</h2>
+              <span className="section-meta">Câu hỏi: “{result.question}”</span>
+            </div>
+
+            <p style={{ margin: '0 0 1rem', fontSize: '0.92rem' }}>{result.readingSummary}</p>
+
+            <div className="analysis-grid">
+              <div className="analysis-block">
+                <h3>Ý Nghĩa Quẻ Chủ · {result.primary.name}</h3>
+                <p>{result.primary.summary}</p>
+              </div>
+              <div className="analysis-block">
+                <h3>Công Việc &amp; Sự Nghiệp</h3>
+                <p>{result.primary.workAdvice}</p>
+              </div>
+              <div className="analysis-block">
+                <h3>Tài Lộc &amp; Đầu Tư</h3>
+                <p>{result.primary.financeAdvice}</p>
+              </div>
+              <div className="analysis-block">
+                <h3>Tình Cảm &amp; Quan Hệ</h3>
+                <p>{result.primary.loveAdvice}</p>
+              </div>
+            </div>
+
+            {result.changed && (
+              <div className="analysis-block" style={{ marginTop: '1rem' }}>
+                <h3>Xu Hướng Chuyển Biến Sang {result.changed.name}</h3>
+                <p>{result.changed.summary}</p>
+              </div>
+            )}
+          </div>
+        </>
+      ) : (
+        /* Selected Hexagram Detail in Lookup Mode */
+        <div className="panel-card">
+          <div className="section-header">
+            <h2>
+              Quẻ #{selectedLookup.number} · {selectedLookup.name} ({selectedLookup.hanzi})
+            </h2>
+            <span className={`tag ${tendencyTagClass(selectedLookup.tendency)}`}>{selectedLookup.tendency}</span>
+          </div>
+
+          <div style={{ display: 'flex', gap: '1.5rem', flexWrap: 'wrap', alignItems: 'center', marginBottom: '1rem' }}>
+            <HexagramFigure bits={selectedLookup.bits} />
+            <div style={{ flex: 1, minWidth: 240 }}>
+              <div style={{ fontSize: '0.84rem', color: 'var(--ink-secondary)', marginBottom: '0.4rem' }}>
+                Thượng Quái: <strong>{selectedLookup.upperTrigram.symbol} {selectedLookup.upperTrigram.name} ({selectedLookup.upperTrigram.nature})</strong> ·
+                Hạ Quái: <strong>{selectedLookup.lowerTrigram.symbol} {selectedLookup.lowerTrigram.name} ({selectedLookup.lowerTrigram.nature})</strong>
+              </div>
+              <p style={{ margin: 0, fontSize: '0.92rem' }}>{selectedLookup.summary}</p>
+            </div>
+          </div>
+
+          <div className="analysis-grid">
+            <div className="analysis-block">
+              <h3>Công Việc</h3>
+              <p>{selectedLookup.workAdvice}</p>
+            </div>
+            <div className="analysis-block">
+              <h3>Tài Lộc</h3>
+              <p>{selectedLookup.financeAdvice}</p>
+            </div>
+            <div className="analysis-block">
+              <h3>Tình Cảm</h3>
+              <p>{selectedLookup.loveAdvice}</p>
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+};
