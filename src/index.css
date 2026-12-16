@@ -2336,6 +2336,12 @@ select:focus-visible,
   }
 }
 
+html,
+.tv-chart-sheet {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 .tv-aux-cols {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
@@ -2349,30 +2355,125 @@ select:focus-visible,
 }
 
 @media (max-width: 768px) {
+  .tv-form-grid .field:nth-child(5) {
+    grid-column: span 6 !important;
+  }
+
+  .tv-form-grid .field:nth-child(6) {
+    grid-column: span 3 !important;
+  }
+
+  .tv-form-grid .field:nth-child(7) {
+    grid-column: span 3 !important;
+  }
+
+  .tv-board-frame {
+    grid-template-rows: repeat(4, minmax(108px, auto));
+  }
+
   .tv-cell {
-    padding: 3.5px 3px 6px;
+    padding: 3px 3px 5.5px;
+  }
+
+  .tv-cell.has-top-pill {
+    padding-top: 7px;
+  }
+
+  .tv-pname {
+    font-size: 6.1px;
+  }
+
+  .tv-age-tag {
+    font-size: 4.9px;
+  }
+
+  .tv-majors {
+    margin: 0 0 1.5px;
+  }
+
+  .tv-major-item {
+    font-size: 5.9px;
+    line-height: 1.18;
+  }
+
+  .tv-bright-sup {
+    font-size: 4px;
+    margin-left: 1px;
+    padding: 0 1px;
+  }
+
+  .tv-aux-cols {
+    gap: 0 3px;
   }
 
   .tv-aux-star {
-    font-size: 6.1px;
-    letter-spacing: -0.02em;
+    font-size: 5.2px;
+    line-height: 1.3;
+    letter-spacing: -0.015em;
+  }
+
+  .tv-aux-sup {
+    font-size: 4px;
+    margin-left: 1px;
+    padding: 0 1px;
+  }
+
+  .tv-luu-list {
+    margin-top: 2.5px;
+  }
+
+  .tv-luu-item {
+    font-size: 4.9px;
+    line-height: 1.24;
   }
 
   .tv-foot-row1 {
     grid-template-columns: auto minmax(0, 1fr) auto;
-    font-size: 5.1px;
+    font-size: 4.8px;
     letter-spacing: -0.025em;
     gap: 1.5px;
   }
 
   .tv-foot-row2 {
-    font-size: 5.4px;
+    font-size: 5px;
     letter-spacing: -0.02em;
   }
 
+  .tv-boundary-pill {
+    font-size: 5.2px;
+    padding: 0.5px 4px;
+  }
+
+  .tv-person-name {
+    font-size: 8.4px;
+  }
+
+  .tv-person-sub {
+    font-size: 5.7px;
+  }
+
+  .tv-info-rows {
+    font-size: 5.7px;
+  }
+
   .tv-mini-pcc {
-    font-size: 6.3px;
+    font-size: 5.9px;
     letter-spacing: -0.02em;
+  }
+
+  .tv-mini-pna {
+    font-size: 4.7px;
+  }
+
+  .tv-cuc-strip,
+  .tv-summary-tags,
+  .tv-than-line {
+    font-size: 5.7px;
+  }
+
+  .tv-bt-grid,
+  .tv-han-row {
+    font-size: 5.5px;
   }
 }
 
