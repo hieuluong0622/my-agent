@@ -14,7 +14,7 @@ import {
   Sparkles,
   User,
 } from 'lucide-react';
-import { ELEMENTS, HOUR_LABELS } from '../engines/lunar';
+import { type ElementKey, HOUR_LABELS } from '../engines/lunar';
 import {
   type Gender,
   type Palace,
@@ -29,6 +29,29 @@ import type { ContactSettings } from '../services/contact';
 import { AiAnalysisBox } from './AiAnalysisBox';
 
 const BOARD_ORDER = [5, 6, 7, 8, 4, 9, 3, 10, 2, 1, 0, 11];
+
+const CHART_EL_COLOR: Record<ElementKey, string> = {
+  moc: '#15803d',
+  hoa: '#dc2626',
+  tho: '#b45309',
+  kim: '#6b7280',
+  thuy: '#111827',
+};
+
+const CENTER_ANCHOR: Record<number, [number, number]> = {
+  5: [0, 0],
+  6: [25, 0],
+  7: [75, 0],
+  8: [100, 0],
+  9: [100, 25],
+  10: [100, 75],
+  11: [100, 100],
+  0: [75, 100],
+  1: [25, 100],
+  2: [0, 100],
+  3: [0, 75],
+  4: [0, 25],
+};
 
 const BOUNDARY_ANCHOR: Record<string, { hostChi: number; edgeClass: string }> = {
   '0-1': { hostChi: 1, edgeClass: 'tv-edge-tr' },
@@ -148,15 +171,15 @@ export const TuViPanel: React.FC<TuViPanelProps> = ({
       wrapper.style.position = 'fixed';
       wrapper.style.left = '-99999px';
       wrapper.style.top = '0';
-      wrapper.style.width = '1060px';
+      wrapper.style.width = '920px';
       wrapper.style.background = '#ffffff';
-      wrapper.style.padding = '16px';
+      wrapper.style.padding = '14px';
       wrapper.appendChild(clone);
       document.body.appendChild(wrapper);
 
       await new Promise((r) => setTimeout(r, 60));
       const dataUrl = await toPng(wrapper, {
-        pixelRatio: 2.2,
+        pixelRatio: 2.4,
         backgroundColor: '#ffffff',
         cacheBust: true,
       });
@@ -231,23 +254,48 @@ export const TuViPanel: React.FC<TuViPanelProps> = ({
   );
 
   const thanPalaceName = chart.palaces[chart.thanChiIndex].palaceName;
+  const thanLineText =
+    chart.menhChiIndex === chart.thanChiIndex ? 'Thân Mệnh đồng cung' : `Thân cư ${thanPalaceName}`;
+
   const goodLeft = chart.batTrach.goodDirections.slice(0, 2);
   const goodRight = chart.batTrach.goodDirections.slice(2, 4);
   const badLeft = chart.batTrach.badDirections.slice(0, 2);
   const badRight = chart.batTrach.badDirections.slice(2, 4);
 
-  const shortPalaceTitle = (p: Palace) => {
-    const shortMap: Record<string, string> = {
-      'Phu Thê': 'PHU',
-      'Quan Lộc': p.isThan ? 'QUAN/THÂN' : 'QUAN LỘC',
-      'Tài Bạch': p.isThan ? 'TÀI/THÂN' : 'TÀI BẠCH',
-      'Phúc Đức': p.isThan ? 'PHÚC/THÂN' : 'PHÚC ĐỨC',
-      'Thiên Di': p.isThan ? 'DI/THÂN' : 'THIÊN DI',
-      'Mệnh': p.isThan ? 'MỆNH/THÂN' : 'MỆNH',
-    };
-    if (shortMap[p.palaceName]) return shortMap[p.palaceName];
-    return p.isThan ? `${p.palaceName.toUpperCase()}/THÂN` : p.palaceName.toUpperCase();
+  const formatPalaceHeader = (p: Palace) => {
+    const base =
+      p.palaceName === 'Phu Thê'
+        ? chart.input.gender === 'nam'
+          ? 'THÊ'
+          : 'PHU'
+        : p.palaceName.toUpperCase();
+    if (p.isMenh && p.isThan) return 'MỆNH/THÂN';
+    if (p.isThan) {
+      const compact =
+        p.palaceName === 'Quan Lộc'
+          ? 'QUAN'
+          : p.palaceName === 'Tài Bạch'
+            ? 'TÀI'
+            : p.palaceName === 'Phúc Đức'
+              ? 'PHÚC'
+              : p.palaceName === 'Thiên Di'
+                ? 'DI'
+                : base;
+      return `${compact}/THÂN`;
+    }
+    return base;
   };
+
+  const rayOrigin = CENTER_ANCHOR[activeChi];
+  const rayTargets = [
+    CENTER_ANCHOR[related.tamHop[0]],
+    CENTER_ANCHOR[related.tamHop[1]],
+    CENTER_ANCHOR[related.xungChieu],
+  ];
+
+  const hourDisplay = HOUR_LABELS[chart.input.hourIndex]
+    .replace(/.*\(([^–]+)–.*/, '$1')
+    .replace(':', ' giờ ');
 
   return (
     <section aria-label="Tử Vi Đẩu Số">
@@ -368,147 +416,166 @@ export const TuViPanel: React.FC<TuViPanelProps> = ({
       <div ref={sheetRef} className="tv-chart-sheet">
         <div className="tv-board-frame" role="grid" aria-label="Thiên Bàn 12 Cung">
           <div className="tv-center">
-            {hasContact ? (
-              <div className="tv-contact-box">
-                {contactSettings.name.trim() && (
-                  <div className="tv-contact-title">
-                    <User size={11} />
-                    LIÊN HỆ TƯ VẤN - {contactSettings.name.trim().toUpperCase()}
-                  </div>
-                )}
-                <div className="tv-contact-meta">
-                  {contactSettings.phone.trim() && (
-                    <span>
-                      <Phone size={10} />
-                      <strong>{contactSettings.phone.trim()}</strong>
-                    </span>
+            <svg
+              className="tv-center-rays"
+              viewBox="0 0 100 100"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              {rayTargets.map(([tx, ty], i) => (
+                <line
+                  key={i}
+                  x1={rayOrigin[0]}
+                  y1={rayOrigin[1]}
+                  x2={tx}
+                  y2={ty}
+                  stroke="rgba(30, 27, 24, 0.14)"
+                  strokeWidth="0.45"
+                />
+              ))}
+            </svg>
+
+            <div className="tv-center-inner">
+              {hasContact && (
+                <div className="tv-contact-box">
+                  {contactSettings.name.trim() && (
+                    <div className="tv-contact-title">
+                      <User size={11} />
+                      LIÊN HỆ TƯ VẤN - {contactSettings.name.trim().toUpperCase()}
+                    </div>
                   )}
-                  {contactSettings.email.trim() && (
-                    <span>
-                      <Mail size={10} />
-                      <span>{contactSettings.email.trim()}</span>
-                    </span>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <button
-                type="button"
-                className="tv-contact-placeholder no-export"
-                onClick={onOpenSettings}
-              >
-                + Thêm thông tin liên hệ tư vấn trong Cài đặt
-              </button>
-            )}
-
-            <div className="tv-person-head">
-              <div className="tv-person-name">{chart.input.name}</div>
-              <div className="tv-person-sub">
-                {chart.amDuong} · {chart.banMenh.name} · {chart.batTrach.cungPhi} Mệnh
-              </div>
-            </div>
-
-            <div className="tv-info-rows">
-              <div className="tv-info-row">
-                <span className="tv-info-lbl">Dương lịch</span>
-                <span className="tv-info-val">
-                  {HOUR_LABELS[chart.input.hourIndex].split(' ')[0]} ·{' '}
-                  {String(chart.input.day).padStart(2, '0')}/{String(chart.input.month).padStart(2, '0')}/
-                  {chart.input.year} · GMT +7
-                </span>
-              </div>
-              <div className="tv-info-row">
-                <span className="tv-info-lbl">Âm lịch</span>
-                <span className="tv-info-val">
-                  {String(chart.lunar.day).padStart(2, '0')}/{String(chart.lunar.month).padStart(2, '0')}/
-                  {chart.lunar.year} {chart.lunar.leap ? '(Nhuận)' : ''}
-                </span>
-              </div>
-              <div className="tv-info-row">
-                <span className="tv-info-lbl">Năm xem</span>
-                <span className="tv-info-val">
-                  <strong>
-                    {chart.viewYear} ({chart.viewYearCanChi.label}) - {chart.viewAge} tuổi
-                  </strong>
-                </span>
-              </div>
-            </div>
-
-            <div className="tv-mini-bazi">
-              <div className="tv-mini-title">TỨ TRỤ (THEO LỊCH TIẾT KHÍ)</div>
-              <div className="tv-mini-bazi-grid">
-                {chart.baziPillars.map((bp) => (
-                  <div key={bp.label} className="tv-mini-pillar">
-                    <span className="tv-mini-plbl">{bp.label}</span>
-                    <strong className="tv-mini-pcc">{bp.canChi.label}</strong>
-                    <span className="tv-mini-pna">{bp.canChi.napAm.name}</span>
+                  <div className="tv-contact-meta">
+                    {contactSettings.phone.trim() && (
+                      <span>
+                        <Phone size={10} />
+                        <strong>{contactSettings.phone.trim()}</strong>
+                      </span>
+                    )}
+                    {contactSettings.email.trim() && (
+                      <span>
+                        <Mail size={10} />
+                        <span>{contactSettings.email.trim()}</span>
+                      </span>
+                    )}
                   </div>
-                ))}
+                </div>
+              )}
+
+              <div className="tv-person-head">
+                <div className="tv-person-name">{chart.input.name.toUpperCase()}</div>
+                <div className="tv-person-sub">
+                  {chart.amDuong} · {chart.banMenh.name} · {chart.batTrach.cungPhi} Mệnh
+                </div>
               </div>
-            </div>
 
-            <div className="tv-cuc-strip">
-              <span>Cục</span>
-              <strong>{chart.cuc.name}</strong>
-            </div>
-            <div className="tv-summary-tags">
-              <span>{chart.menhCucShort}</span>
-              <span>{chart.amDuongShort}</span>
-              <span>{chart.daiVanDirShort}</span>
-            </div>
-            <div className="tv-than-line">Thân cư {thanPalaceName}</div>
+              <div className="tv-info-rows">
+                <div className="tv-info-row">
+                  <span className="tv-info-lbl">Dương lịch</span>
+                  <span className="tv-info-val">
+                    <strong>
+                      {hourDisplay} · {chart.input.day}/{chart.input.month}/{chart.input.year} · GMT+7
+                    </strong>
+                  </span>
+                </div>
+                <div className="tv-info-row">
+                  <span className="tv-info-lbl">Âm lịch</span>
+                  <span className="tv-info-val">
+                    <strong>
+                      {chart.lunar.day}/{chart.lunar.month}/{chart.lunar.year}
+                      {chart.lunar.leap ? ' (Nhuận)' : ''}
+                    </strong>
+                  </span>
+                </div>
+                <div className="tv-info-row">
+                  <span className="tv-info-lbl">Năm xem</span>
+                  <span className="tv-info-val">
+                    <strong>
+                      {chart.viewYear} ({chart.viewYearCanChi.label}) · {chart.viewAge} tuổi
+                    </strong>
+                  </span>
+                </div>
+              </div>
 
-            <div className="tv-battrach-box">
-              <div className="tv-mini-title">PHONG THỦY · BÁT TRẠCH (MỆNH {chart.batTrach.cungPhi.toUpperCase()})</div>
-              <div className="tv-bt-grid">
-                <div className="tv-bt-col">
-                  {goodLeft.map((d) => (
-                    <div key={d.direction} className="tv-bt-row">
-                      <span>{d.direction}</span>
-                      <strong className="tv-bt-good">{d.star}</strong>
-                    </div>
-                  ))}
-                  {badLeft.map((d) => (
-                    <div key={d.direction} className="tv-bt-row">
-                      <span>{d.direction}</span>
-                      <strong className="tv-bt-bad">{d.star}</strong>
+              <div className="tv-mini-bazi">
+                <div className="tv-mini-title">TỨ TRỤ (THEO LỊCH TIẾT KHÍ)</div>
+                <div className="tv-mini-bazi-grid">
+                  {chart.baziPillars.map((bp) => (
+                    <div key={bp.label} className="tv-mini-pillar">
+                      <span className="tv-mini-plbl">{bp.label}</span>
+                      <strong className="tv-mini-pcc">{bp.canChi.label}</strong>
+                      <span className="tv-mini-pna">{bp.canChi.napAm.name}</span>
                     </div>
                   ))}
                 </div>
-                <div className="tv-bt-col">
-                  {goodRight.map((d) => (
-                    <div key={d.direction} className="tv-bt-row">
-                      <span>{d.direction}</span>
-                      <strong className="tv-bt-good">{d.star}</strong>
-                    </div>
-                  ))}
-                  {badRight.map((d) => (
-                    <div key={d.direction} className="tv-bt-row">
-                      <span>{d.direction}</span>
-                      <strong className="tv-bt-bad">{d.star}</strong>
-                    </div>
-                  ))}
-                </div>
               </div>
-              <div className="tv-han-row">
-                <span>
-                  Kim Lâu{' '}
-                  <strong className={chart.batTrach.kimLauOk ? 'tv-ok' : 'tv-warn'}>
-                    {chart.batTrach.kimLauOk ? '✓' : '✗'}
-                  </strong>
-                </span>
-                <span>
-                  Hoang Ốc{' '}
-                  <strong className={chart.batTrach.hoangOcOk ? 'tv-ok' : 'tv-warn'}>
-                    {chart.batTrach.hoangOcOk ? '✓' : '✗'}
-                  </strong>
-                </span>
-                <span>
-                  Tam Tai{' '}
-                  <strong className={chart.batTrach.tamTaiOk ? 'tv-ok' : 'tv-warn'}>
-                    {chart.batTrach.tamTaiOk ? '✓' : '✗'}
-                  </strong>
-                </span>
+
+              <div className="tv-cuc-strip">
+                <span className="tv-info-lbl">Cục</span>
+                <strong>{chart.cuc.name}</strong>
+              </div>
+              <div className="tv-summary-tags">
+                <span>{chart.menhCucShort}</span>
+                <span>·</span>
+                <span>{chart.amDuongShort}</span>
+                <span>·</span>
+                <span>{chart.daiVanDirShort}</span>
+              </div>
+              <div className="tv-than-line">{thanLineText}</div>
+
+              <div className="tv-battrach-box">
+                <div className="tv-mini-title">
+                  PHONG THỦY · BÁT TRẠCH (MỆNH {chart.batTrach.cungPhi.toUpperCase()})
+                </div>
+                <div className="tv-bt-grid">
+                  <div className="tv-bt-col">
+                    {goodLeft.map((d) => (
+                      <div key={d.direction} className="tv-bt-row">
+                        <span>{d.direction}</span>
+                        <strong className="tv-bt-good">{d.star}</strong>
+                      </div>
+                    ))}
+                    {badLeft.map((d) => (
+                      <div key={d.direction} className="tv-bt-row">
+                        <span>{d.direction}</span>
+                        <strong className="tv-bt-bad">{d.star}</strong>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="tv-bt-col">
+                    {goodRight.map((d) => (
+                      <div key={d.direction} className="tv-bt-row">
+                        <span>{d.direction}</span>
+                        <strong className="tv-bt-good">{d.star}</strong>
+                      </div>
+                    ))}
+                    {badRight.map((d) => (
+                      <div key={d.direction} className="tv-bt-row">
+                        <span>{d.direction}</span>
+                        <strong className="tv-bt-bad">{d.star}</strong>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div className="tv-han-row">
+                  <span>
+                    Kim Lâu{' '}
+                    <strong className={chart.batTrach.kimLauOk ? 'tv-ok' : 'tv-warn'}>
+                      {chart.batTrach.kimLauOk ? '✓' : '✗'}
+                    </strong>
+                  </span>
+                  <span>
+                    Hoang Ốc{' '}
+                    <strong className={chart.batTrach.hoangOcOk ? 'tv-ok' : 'tv-warn'}>
+                      {chart.batTrach.hoangOcOk ? '✓' : '✗'}
+                    </strong>
+                  </span>
+                  <span>
+                    Tam Tai{' '}
+                    <strong className={chart.batTrach.tamTaiOk ? 'tv-ok' : 'tv-warn'}>
+                      {chart.batTrach.tamTaiOk ? '✓' : '✗'}
+                    </strong>
+                  </span>
+                </div>
               </div>
             </div>
           </div>
@@ -524,21 +591,33 @@ export const TuViPanel: React.FC<TuViPanelProps> = ({
 
             const majors = p.stars.filter((s) => s.category === 'chinh');
             const leftStars = p.stars.filter(
-              (s) => s.category !== 'chinh' && s.category !== 'trangSinh' && s.column === 'left'
+              (s) =>
+                s.category !== 'chinh' &&
+                s.category !== 'trangSinh' &&
+                s.category !== 'thaiTue' &&
+                s.category !== 'bacSi' &&
+                s.column === 'left'
             );
             const rightStars = p.stars.filter(
-              (s) => s.category !== 'chinh' && s.category !== 'trangSinh' && s.column === 'right'
+              (s) =>
+                s.category !== 'chinh' &&
+                s.category !== 'trangSinh' &&
+                s.category !== 'thaiTue' &&
+                s.category !== 'bacSi' &&
+                s.column === 'right'
             );
 
             const watermark = p.isActiveDaiVan
               ? String(p.daiVan)
-              : p.isThan
-                ? '身'
-                : p.isMenh
-                  ? '命'
-                  : p.isTieuHan
-                    ? String(chart.viewAge)
-                    : null;
+              : p.isLuuNien
+                ? String(chart.viewAge)
+                : p.isMenh && p.isThan
+                  ? '命/身'
+                  : p.isMenh
+                    ? '命'
+                    : p.isThan
+                      ? '身'
+                      : null;
 
             return (
               <div
@@ -555,9 +634,9 @@ export const TuViPanel: React.FC<TuViPanelProps> = ({
                 }}
                 className={`tv-cell tv-chi-${chiIndex} ${hasTopPill ? 'has-top-pill' : ''} ${
                   p.isActiveDaiVan ? 'is-active-dv' : ''
-                } ${p.isThan ? 'is-than-tint' : ''} ${isSelected ? 'is-selected' : ''} ${
-                  isTamHop ? 'is-tamhop' : ''
-                } ${isXungChieu ? 'is-xungchieu' : ''}`}
+                } ${p.isLuuNien && !p.isActiveDaiVan ? 'is-ln-tint' : ''} ${
+                  isSelected ? 'is-selected' : ''
+                } ${isTamHop ? 'is-tamhop' : ''} ${isXungChieu ? 'is-xungchieu' : ''}`}
               >
                 {cellMarkers.map((m) => (
                   <span key={m.label} className={`tv-boundary-pill ${m.edgeClass}`}>
@@ -573,9 +652,14 @@ export const TuViPanel: React.FC<TuViPanelProps> = ({
 
                 <div className="tv-cell-body">
                   <div className="tv-cell-head">
-                    <span className="tv-canchi">{p.can} {p.chi}</span>
-                    <span className={`tv-pname ${p.isMenh ? 'is-menh' : ''}`}>{shortPalaceTitle(p)}</span>
-                    <span className={`tv-dv ${p.isActiveDaiVan ? 'is-active' : ''}`}>ĐV{p.daiVan}</span>
+                    <span className={`tv-pname ${p.isMenh ? 'is-menh' : ''}`}>{formatPalaceHeader(p)}</span>
+                    <span
+                      className={`tv-age-tag ${p.isLuuNien ? 'is-ln-age' : ''} ${
+                        p.isTieuHan ? 'is-th-age' : ''
+                      }`}
+                    >
+                      {p.tieuHanAge}t
+                    </span>
                   </div>
 
                   {incomingPhi.length > 0 && (
@@ -588,27 +672,38 @@ export const TuViPanel: React.FC<TuViPanelProps> = ({
                     </div>
                   )}
 
-                  <div className="tv-majors">
-                    {majors.map((s) => (
-                      <div key={s.name} className="tv-major-item" style={{ color: ELEMENTS[s.element].color }}>
-                        <span>{s.name.toUpperCase()}</span>
-                        {s.brightness && <sup className="tv-bright-sup">{s.brightness}</sup>}
-                      </div>
-                    ))}
-                  </div>
+                  {majors.length > 0 && (
+                    <div className="tv-majors">
+                      {majors.map((s) => (
+                        <div key={s.name} className="tv-major-item" style={{ color: CHART_EL_COLOR[s.element] }}>
+                          <span>{s.name.toUpperCase()}</span>
+                          {s.brightness && <sup className="tv-bright-sup">{s.brightness}</sup>}
+                        </div>
+                      ))}
+                    </div>
+                  )}
 
                   <div className="tv-aux-cols">
                     <div className="tv-aux-left">
                       {leftStars.map((s) => (
-                        <div key={s.name} className="tv-aux-star" style={{ color: ELEMENTS[s.element].color }}>
+                        <div key={s.name} className="tv-aux-star" style={{ color: CHART_EL_COLOR[s.element] }}>
                           {s.name}
                           {s.brightness && <sup className="tv-aux-sup">{s.brightness}</sup>}
                         </div>
                       ))}
+                      {p.luuStars.length > 0 && (
+                        <div className="tv-luu-list">
+                          {p.luuStars.map((ls) => (
+                            <div key={ls} className="tv-luu-item">
+                              {ls}
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                     <div className="tv-aux-right">
                       {rightStars.map((s) => (
-                        <div key={s.name} className="tv-aux-star" style={{ color: ELEMENTS[s.element].color }}>
+                        <div key={s.name} className="tv-aux-star" style={{ color: CHART_EL_COLOR[s.element] }}>
                           {s.name}
                           {s.brightness && <sup className="tv-aux-sup">{s.brightness}</sup>}
                         </div>
@@ -618,18 +713,14 @@ export const TuViPanel: React.FC<TuViPanelProps> = ({
                 </div>
 
                 <div className="tv-cell-bottom">
-                  {p.luuStars.length > 0 && (
-                    <div className="tv-luu-list">
-                      {p.luuStars.map((ls) => (
-                        <div key={ls} className="tv-luu-item">
-                          {ls}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                  <div className="tv-cell-foot">
-                    <span className={`tv-th ${p.isTieuHan ? 'is-th-active' : ''}`}>{p.tieuHanLabel}</span>
+                  <div className="tv-foot-row1">
+                    <span className="tv-bs">{p.bacSiName}</span>
                     <span className="tv-ts">{p.trangSinhShort}</span>
+                    <span className="tv-tt">{p.thaiTueName}</span>
+                  </div>
+                  <div className="tv-foot-row2">
+                    <span className="tv-canchi">{p.can} {p.chi}</span>
+                    <span className={`tv-dv ${p.isActiveDaiVan ? 'is-active' : ''}`}>ĐV-{p.daiVan}</span>
                     <span className="tv-ln">{p.luuNguyetLabel}</span>
                   </div>
                 </div>
@@ -640,16 +731,16 @@ export const TuViPanel: React.FC<TuViPanelProps> = ({
 
         <div className="tv-sheet-legend">
           <div className="tv-legend-group">
-            <span><i className="tv-line-swatch" style={{ background: '#d97706' }} /> Đại vận</span>
-            <span><i className="tv-line-swatch" style={{ background: '#2d6a4f' }} /> Lưu niên</span>
+            <span><i className="tv-line-swatch" style={{ background: '#e59a16' }} /> Đại vận</span>
+            <span><i className="tv-line-swatch" style={{ background: '#15803d' }} /> Lưu niên</span>
             <span><i className="tv-line-swatch" style={{ background: '#7c3aed' }} /> Tiểu hạn</span>
           </div>
           <div className="tv-legend-group">
-            <span><i className="tv-dot-swatch" style={{ background: ELEMENTS.moc.color }} /> Mộc</span>
-            <span><i className="tv-dot-swatch" style={{ background: ELEMENTS.hoa.color }} /> Hỏa</span>
-            <span><i className="tv-dot-swatch" style={{ background: ELEMENTS.kim.color }} /> Kim</span>
-            <span><i className="tv-dot-swatch" style={{ background: ELEMENTS.tho.color }} /> Thổ</span>
-            <span><i className="tv-dot-swatch" style={{ background: ELEMENTS.thuy.color }} /> Thủy</span>
+            <span><i className="tv-dot-swatch" style={{ background: CHART_EL_COLOR.moc }} /> Mộc</span>
+            <span><i className="tv-dot-swatch" style={{ background: CHART_EL_COLOR.hoa }} /> Hỏa</span>
+            <span><i className="tv-dot-swatch" style={{ background: CHART_EL_COLOR.kim }} /> Kim</span>
+            <span><i className="tv-dot-swatch" style={{ background: CHART_EL_COLOR.tho }} /> Thổ</span>
+            <span><i className="tv-dot-swatch" style={{ background: CHART_EL_COLOR.thuy }} /> Thủy</span>
           </div>
           <div className="tv-legend-group">
             <span>M=Miếu · V=Vượng · Đ=Đắc · B=Bình · H=Hãm</span>
