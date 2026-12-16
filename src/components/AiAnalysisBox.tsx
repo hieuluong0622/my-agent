@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
-import { Loader2, Settings, Sparkles } from 'lucide-react';
-import { type AiSettings, requestGeminiAnalysis } from '../services/gemini';
+import React, { useRef, useState } from 'react';
+import { Loader2, Settings, Sparkles, Square } from 'lucide-react';
+import { type AiSettings, requestGeminiAnalysisStream } from '../services/gemini';
 
 interface AiAnalysisBoxProps {
   mode: 'timing' | 'tuvi' | 'bazi' | 'iching';
@@ -11,7 +11,7 @@ interface AiAnalysisBoxProps {
   onOpenSettings: () => void;
 }
 
-/** Lightweight safe Markdown renderer for headings, bold, and bullet lists */
+/** Lightweight safe Markdown renderer for headings, bold, horizontal rules, and bullet lists */
 function renderInline(text: string): React.ReactNode[] {
   const parts = text.split(/(\*\*[^*]+\*\*)/g);
   return parts.map((part, i) => {
@@ -104,28 +104,67 @@ export const AiAnalysisBox: React.FC<AiAnalysisBoxProps> = ({
 }) => {
   const [userContext, setUserContext] = useState('');
   const [loading, setLoading] = useState(false);
+  const [stage, setStage] = useState<1 | 2 | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [resultText, setResultText] = useState<string | null>(null);
+  const [resultText, setResultText] = useState<string>('');
   const [usedModel, setUsedModel] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   const isConfigured = Boolean(aiSettings.workerUrl.trim() && aiSettings.passcode.trim());
 
+  const handleStop = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setLoading(false);
+    setStatusMessage(null);
+  };
+
   const handleAnalyze = async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setError(null);
+    setResultText('');
+    setUsedModel(null);
+    setStage(1);
+    setStatusMessage('Đang kết nối tới Cloudflare Worker...');
     setLoading(true);
+
     try {
-      const res = await requestGeminiAnalysis({
-        settings: aiSettings,
-        mode,
-        userContext,
-        chartData,
-      });
-      setResultText(res.text);
-      setUsedModel(res.model);
+      await requestGeminiAnalysisStream(
+        {
+          settings: aiSettings,
+          mode,
+          userContext,
+          chartData,
+          signal: controller.signal,
+        },
+        {
+          onStatus: (st, msg) => {
+            setStage(st);
+            setStatusMessage(msg);
+          },
+          onDelta: (chunk) => {
+            setResultText((prev) => prev + chunk);
+          },
+          onDone: (model) => {
+            setUsedModel(model);
+            setStatusMessage(null);
+            setStage(null);
+          },
+        }
+      );
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return;
+      }
       setError(err instanceof Error ? err.message : 'Có lỗi xảy ra khi gọi Gemini AI.');
     } finally {
       setLoading(false);
+      setStatusMessage(null);
+      setStage(null);
     }
   };
 
@@ -138,7 +177,7 @@ export const AiAnalysisBox: React.FC<AiAnalysisBoxProps> = ({
         </h2>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
           <span className={`tag ${isConfigured ? 'tag-moc' : 'tag-ochre'}`}>
-            {isConfigured ? `Đã kết nối · ${aiSettings.model}` : 'Chưa nhập Passcode'}
+            {isConfigured ? `Suy luận 2 bước · ${aiSettings.model}` : 'Chưa nhập Passcode'}
           </span>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onOpenSettings}>
             <Settings size={14} />
@@ -158,17 +197,32 @@ export const AiAnalysisBox: React.FC<AiAnalysisBoxProps> = ({
             placeholder={placeholder}
           />
         </div>
-        <button
-          id={`ai-analyze-btn-${mode}`}
-          type="button"
-          className="btn btn-primary"
-          disabled={loading}
-          onClick={handleAnalyze}
-        >
-          {loading ? <Loader2 size={15} className="spin" /> : <Sparkles size={15} />}
-          {loading ? 'Đang luận giải...' : 'Luận giải sâu với Gemini'}
-        </button>
+        {loading ? (
+          <button type="button" className="btn btn-secondary" onClick={handleStop}>
+            <Square size={14} />
+            Dừng lại
+          </button>
+        ) : (
+          <button
+            id={`ai-analyze-btn-${mode}`}
+            type="button"
+            className="btn btn-primary"
+            onClick={handleAnalyze}
+          >
+            <Sparkles size={15} />
+            Luận giải sâu với Gemini
+          </button>
+        )}
       </div>
+
+      {loading && statusMessage && (
+        <div className="ai-progress-bar" role="status">
+          <Loader2 size={15} className="spin" style={{ color: 'var(--accent-vermilion)', flexShrink: 0 }} />
+          <div>
+            <strong>{stage === 2 ? 'Giai đoạn 2/2' : 'Giai đoạn 1/2'}</strong> · {statusMessage}
+          </div>
+        </div>
+      )}
 
       {error && (
         <div className="ai-error-banner" role="alert">
@@ -184,7 +238,9 @@ export const AiAnalysisBox: React.FC<AiAnalysisBoxProps> = ({
       {resultText && (
         <div className="ai-result-body">
           <div className="ai-result-meta">
-            Phân tích bởi <strong>{usedModel}</strong> theo phương pháp luận chuẩn Nam–Bắc Phái &amp; Tử Bình
+            {loading
+              ? 'Đang nhận kết quả luận giải trực tiếp (Streaming)...'
+              : `Hoàn tất suy luận 2 bước bởi ${usedModel || aiSettings.model} (Kiểm chứng kỹ thuật → Đối chiếu chéo)`}
           </div>
           <MarkdownView content={resultText} />
         </div>

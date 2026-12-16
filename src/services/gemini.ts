@@ -1,5 +1,5 @@
 /**
- * Frontend client for calling the user's Cloudflare Worker Gemini Proxy
+ * Frontend client for calling the user's 2-Step Streaming Cloudflare Worker Gemini Proxy
  */
 
 export type GeminiModelId =
@@ -58,12 +58,22 @@ export function saveAiSettings(settings: AiSettings): void {
   }
 }
 
-export async function requestGeminiAnalysis(params: {
-  settings: AiSettings;
-  mode: 'timing' | 'tuvi' | 'bazi' | 'iching';
-  userContext?: string;
-  chartData: unknown;
-}): Promise<{ text: string; model: string }> {
+export interface StreamCallbacks {
+  onStatus?: (stage: 1 | 2, message: string) => void;
+  onDelta: (chunk: string) => void;
+  onDone?: (model: string) => void;
+}
+
+export async function requestGeminiAnalysisStream(
+  params: {
+    settings: AiSettings;
+    mode: 'timing' | 'tuvi' | 'bazi' | 'iching';
+    userContext?: string;
+    chartData: unknown;
+    signal?: AbortSignal;
+  },
+  callbacks: StreamCallbacks
+): Promise<void> {
   const url = params.settings.workerUrl.trim();
   if (!url) {
     throw new Error('Bạn chưa cấu hình URL Cloudflare Worker. Hãy nhấn nút "Cài đặt AI" ở góc trên bên phải.');
@@ -84,21 +94,66 @@ export async function requestGeminiAnalysis(params: {
       userContext: params.userContext,
       chartData: params.chartData,
     }),
+    signal: params.signal,
   });
 
-  const payload = (await resp.json().catch(() => ({}))) as {
-    text?: string;
-    model?: string;
-    error?: string;
-    detail?: string;
-  };
-
   if (!resp.ok) {
-    throw new Error(payload.error || `Không thể kết nối tới Worker (HTTP ${resp.status})`);
+    const errPayload = (await resp.json().catch(() => ({}))) as { error?: string };
+    throw new Error(errPayload.error || `Không thể kết nối tới Worker (HTTP ${resp.status})`);
   }
 
-  return {
-    text: payload.text || 'Không nhận được nội dung phân tích.',
-    model: payload.model || params.settings.model,
+  const contentType = resp.headers.get('Content-Type') || '';
+  if (!contentType.includes('text/event-stream') || !resp.body) {
+    // Fallback for plain JSON response
+    const data = (await resp.json()) as { text?: string; model?: string; error?: string };
+    if (data.error) throw new Error(data.error);
+    if (data.text) callbacks.onDelta(data.text);
+    callbacks.onDone?.(data.model || params.settings.model);
+    return;
+  }
+
+  const reader = resp.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  const handleEventLine = (line: string) => {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('data:')) return;
+    const rawJson = trimmed.slice(5).trim();
+    if (!rawJson) return;
+
+    const evt = JSON.parse(rawJson) as {
+      type: 'status' | 'heartbeat' | 'delta' | 'done' | 'error';
+      stage?: 1 | 2;
+      message?: string;
+      text?: string;
+      model?: string;
+      error?: string;
+    };
+
+    if (evt.type === 'status' && evt.stage && evt.message) {
+      callbacks.onStatus?.(evt.stage, evt.message);
+    } else if (evt.type === 'delta' && evt.text) {
+      callbacks.onDelta(evt.text);
+    } else if (evt.type === 'done') {
+      callbacks.onDone?.(evt.model || params.settings.model);
+    } else if (evt.type === 'error') {
+      throw new Error(evt.error || 'Lỗi trong quá trình suy luận 2 bước.');
+    }
   };
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split('\n');
+    buffer = lines.pop() ?? '';
+    for (const line of lines) {
+      handleEventLine(line);
+    }
+  }
+
+  if (buffer.trim()) {
+    handleEventLine(buffer);
+  }
 }

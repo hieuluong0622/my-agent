@@ -1225,3 +1225,16 @@ button, input, select {
   border-top: 1px dashed var(--border-hairline);
   margin: 0.85rem 0;
 }
+
+.ai-progress-bar {
+  margin-top: 0.85rem;
+  padding: 0.65rem 0.9rem;
+  border-radius: 6px;
+  background: var(--accent-ochre-soft);
+  border: 1px solid rgba(156, 107, 33, 0.28);
+  color: var(--ink-primary);
+  font-size: 0.83rem;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
