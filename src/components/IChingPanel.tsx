@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { BookOpen, Clock, Coins, RefreshCw, Search, Sliders, BookmarkPlus } from 'lucide-react';
+import { ELEMENTS } from '../engines/lunar';
 import {
   type DivinationResult,
   HEXAGRAMS,
@@ -9,7 +10,6 @@ import {
   castByTime,
   tossThreeCoins,
 } from '../engines/iching';
-
 import type { AiSettings } from '../services/gemini';
 import { AiAnalysisBox } from './AiAnalysisBox';
 
@@ -72,6 +72,7 @@ export const IChingPanel: React.FC<IChingPanelProps> = ({
   const [mode, setMode] = useState<'coins' | 'time' | 'manual' | 'lookup'>('coins');
   const [question, setQuestion] = useState('Công việc và kế hoạch sắp tới nên tiến hay thủ?');
   const [castLines, setCastLines] = useState<LineValue[]>(() => castByTime(new Date()));
+  const [castDate, setCastDate] = useState<Date>(() => new Date());
   const [manualLines, setManualLines] = useState<LineValue[]>([7, 8, 7, 9, 8, 7]);
   const [lastCoins, setLastCoins] = useState<[number, number, number]>([3, 2, 3]);
   const [isTossing, setIsTossing] = useState(false);
@@ -90,8 +91,14 @@ export const IChingPanel: React.FC<IChingPanelProps> = ({
 
   const activeLines = mode === 'manual' ? manualLines : castLines;
   const result = useMemo(
-    () => analyzeDivination(activeLines, question, mode === 'manual' ? 'manual' : mode === 'time' ? 'time' : 'coins'),
-    [activeLines, question, mode]
+    () =>
+      analyzeDivination(
+        activeLines,
+        question,
+        mode === 'manual' ? 'manual' : mode === 'time' ? 'time' : 'coins',
+        castDate
+      ),
+    [activeLines, question, mode, castDate]
   );
 
   const handleTossOneLine = () => {
@@ -103,6 +110,7 @@ export const IChingPanel: React.FC<IChingPanelProps> = ({
     const next = [...inProgressLines, value];
     if (next.length >= 6) {
       setCastLines(next);
+      setCastDate(new Date());
       setInProgressLines([]);
     } else {
       setInProgressLines(next);
@@ -121,12 +129,14 @@ export const IChingPanel: React.FC<IChingPanelProps> = ({
     setLastCoins(finalCoins);
     setInProgressLines([]);
     setCastLines(six);
+    setCastDate(new Date());
     setTimeout(() => setIsTossing(false), 260);
   };
 
   const handleCastByTime = () => {
-    const lines = castByTime(new Date());
-    setCastLines(lines);
+    const now = new Date();
+    setCastLines(castByTime(now));
+    setCastDate(now);
     setInProgressLines([]);
   };
 
@@ -149,12 +159,67 @@ export const IChingPanel: React.FC<IChingPanelProps> = ({
     return 'tag-ochre';
   };
 
-  return (
-    <section aria-label="Gieo quẻ và tra cứu 64 Quẻ Kinh Dịch">
+  const lucHaoTopToBottom = useMemo(() => [...result.lucHao.lines].reverse(), [result.lucHao.lines]);
 
+  const aiPayload = useMemo(
+    () => ({
+      cauHoi: result.question,
+      phuongPhap: result.method,
+      thoiDiemGieo: {
+        nguyetKien: result.lucHao.nguyetKien.label,
+        nhatThan: result.lucHao.nhatThan.label,
+        tuanKhong: result.lucHao.tuanKhong,
+      },
+      batCungTheUng: {
+        cung: result.lucHao.palaceName,
+        loaiQue: result.lucHao.rankName,
+        haoThe: result.lucHao.thePos,
+        haoUng: result.lucHao.ungPos,
+      },
+      queChu: {
+        ten: `#${result.primary.number} ${result.primary.name} (${result.primary.hanzi})`,
+        thuongQuai: `${result.primary.upperTrigram.name} (${result.primary.upperTrigram.nature}, hành ${ELEMENTS[result.primary.upperTrigram.element].name})`,
+        haQuai: `${result.primary.lowerTrigram.name} (${result.primary.lowerTrigram.nature}, hành ${ELEMENTS[result.primary.lowerTrigram.element].name})`,
+      },
+      queHo: {
+        ten: `#${result.nuclear.number} ${result.nuclear.name}`,
+        thuongQuai: `${result.nuclear.upperTrigram.name} (hành ${ELEMENTS[result.nuclear.upperTrigram.element].name})`,
+        haQuai: `${result.nuclear.lowerTrigram.name} (hành ${ELEMENTS[result.nuclear.lowerTrigram.element].name})`,
+      },
+      queBien: result.changed
+        ? {
+            ten: `#${result.changed.number} ${result.changed.name}`,
+            thuongQuai: `${result.changed.upperTrigram.name} (hành ${ELEMENTS[result.changed.upperTrigram.element].name})`,
+            haQuai: `${result.changed.lowerTrigram.name} (hành ${ELEMENTS[result.changed.lowerTrigram.element].name})`,
+          }
+        : 'Quẻ tĩnh',
+      bangNapGiapLucHao: lucHaoTopToBottom.map((ln) => ({
+        hao: ln.position,
+        lucThu: ln.lucThu,
+        lucThan: ln.lucThan,
+        diaChi: `${ln.chi} (${ELEMENTS[ln.element].name})`,
+        theUng: ln.isThe ? 'Thế' : ln.isUng ? 'Ứng' : '',
+        trangThai: [
+          ln.isMoving ? (ln.raw === 9 ? 'Lão Dương Động' : 'Lão Âm Động') : 'Tĩnh',
+          ln.isKhongVong ? 'Tuần Không' : '',
+          ln.isNguyetPha ? 'Nguyệt Phá' : '',
+          ln.isNhatXung ? 'Nhật Xung' : '',
+        ].filter(Boolean),
+        phucThan: ln.phucThan ? `${ln.phucThan.lucThan} ${ln.phucThan.chi} (${ELEMENTS[ln.phucThan.element].name})` : null,
+        haoBien: ln.changedChi
+          ? `${ln.changedLucThan} ${ln.changedChi} (${ELEMENTS[ln.changedElement!].name}) · ${ln.movingTransform}`
+          : null,
+      })),
+      haoDong: result.movingLines,
+    }),
+    [result, lucHaoTopToBottom]
+  );
+
+  return (
+    <section aria-label="Gieo quẻ Lục Hào Nạp Giáp và 64 Quẻ Kinh Dịch">
       <div className="panel-card">
         <div className="section-header">
-          <h2>Kinh Dịch · Gieo Quẻ Lục Hào &amp; 64 Quẻ</h2>
+          <h2>Kinh Dịch · Lục Hào Nạp Giáp &amp; 64 Quẻ</h2>
           {mode !== 'lookup' && (
             <button
               id="iching-save-btn"
@@ -188,7 +253,7 @@ export const IChingPanel: React.FC<IChingPanelProps> = ({
             }}
           >
             <Clock size={15} />
-            Mai Hoa (Thời Gian)
+            Mai Hoa (Âm lịch)
           </button>
           <button
             id="iching-mode-manual"
@@ -212,7 +277,7 @@ export const IChingPanel: React.FC<IChingPanelProps> = ({
 
         {mode !== 'lookup' && (
           <div className="field">
-            <label htmlFor="iching-question">Việc cần hỏi (Tâm niệm trước khi gieo)</label>
+            <label htmlFor="iching-question">Việc cần hỏi</label>
             <input
               id="iching-question"
               type="text"
@@ -237,7 +302,7 @@ export const IChingPanel: React.FC<IChingPanelProps> = ({
                     Đã gieo <strong>{inProgressLines.length}/6</strong> hào (Hào 1 → Hào 6)
                   </>
                 ) : (
-                  <>Nhấn gieo từng hào hoặc gieo nhanh trọn bộ 6 hào</>
+                  <>Gieo từng hào hoặc gieo nhanh trọn bộ 6 hào</>
                 )}
               </div>
             </div>
@@ -258,7 +323,7 @@ export const IChingPanel: React.FC<IChingPanelProps> = ({
         {mode === 'time' && (
           <div className="coin-stage">
             <div style={{ fontSize: '0.85rem', color: 'var(--ink-secondary)' }}>
-              Lập quẻ tự động theo thời điểm hiện tại (phương pháp Mai Hoa Dịch Số: Thượng Quái, Hạ Quái &amp; Hào Động).
+              Lập quẻ Mai Hoa Dịch Số theo Địa Chi Năm/Giờ và Ngày/Tháng Âm lịch hiện tại.
             </div>
             <button id="iching-cast-now" type="button" className="btn btn-primary" onClick={handleCastByTime}>
               <Clock size={15} />
@@ -271,7 +336,9 @@ export const IChingPanel: React.FC<IChingPanelProps> = ({
           <div className="manual-lines-grid">
             {[5, 4, 3, 2, 1, 0].map((idx) => (
               <div key={idx} className="field">
-                <label htmlFor={`manual-line-${idx}`}>Hào {idx + 1} {idx === 5 ? '(Thượng)' : idx === 0 ? '(Sơ)' : ''}</label>
+                <label htmlFor={`manual-line-${idx}`}>
+                  Hào {idx + 1} {idx === 5 ? '(Thượng)' : idx === 0 ? '(Sơ)' : ''}
+                </label>
                 <select
                   id={`manual-line-${idx}`}
                   value={manualLines[idx]}
@@ -299,7 +366,7 @@ export const IChingPanel: React.FC<IChingPanelProps> = ({
               <div style={{ position: 'relative' }}>
                 <Search
                   size={15}
-                  style={{ position: 'absolute', left: 10, top: 11, color: 'var(--ink-muted)' }}
+                  style={{ position: 'absolute', left: 10, top: 12, color: 'var(--ink-muted)' }}
                 />
                 <input
                   id="hex-search"
@@ -345,8 +412,89 @@ export const IChingPanel: React.FC<IChingPanelProps> = ({
 
       {mode !== 'lookup' ? (
         <>
-          <div className="hexagram-trio">
+          <div className="panel-card" style={{ marginTop: '1.15rem' }}>
+            <div className="section-header">
+              <h2>
+                Bảng Nạp Giáp Lục Hào · {result.lucHao.palaceName} ({result.lucHao.rankName})
+              </h2>
+              <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                <span className="tag">Nguyệt Kiến: {result.lucHao.nguyetKien.label}</span>
+                <span className="tag tag-vermilion">Nhật Thần: {result.lucHao.nhatThan.label}</span>
+                <span className="tag tag-ochre">Tuần Không: {result.lucHao.tuanKhong.join('–')}</span>
+              </div>
+            </div>
 
+            <div className="luchao-table-wrap">
+              <table className="luchao-table">
+                <thead>
+                  <tr>
+                    <th>Lục Thú</th>
+                    <th>Phục Thần</th>
+                    <th>Quẻ Chủ · {result.primary.name}</th>
+                    <th>Hào</th>
+                    <th>Quẻ Biến · {result.changed ? result.changed.name : 'Quẻ tĩnh'}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {lucHaoTopToBottom.map((ln) => (
+                    <tr key={ln.position} className={ln.isMoving ? 'is-moving-row' : ''}>
+                      <td className="lh-lucthu">{ln.lucThu}</td>
+                      <td className="lh-phucthan">
+                        {ln.phucThan ? (
+                          <span style={{ color: ELEMENTS[ln.phucThan.element].color }}>
+                            {ln.phucThan.lucThan} {ln.phucThan.chi}
+                          </span>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                      <td>
+                        <span className="lh-lucthan">{ln.lucThan}</span>{' '}
+                        <strong style={{ color: ELEMENTS[ln.element].color }}>
+                          {ln.chi} ({ELEMENTS[ln.element].name})
+                        </strong>
+                        {ln.isThe && <span className="lh-badge is-the">Thế</span>}
+                        {ln.isUng && <span className="lh-badge is-ung">Ứng</span>}
+                        {ln.isKhongVong && <span className="lh-badge is-warn">Không</span>}
+                        {ln.isNguyetPha && <span className="lh-badge is-warn">Nguyệt Phá</span>}
+                        {ln.isNhatXung && <span className="lh-badge is-info">Nhật Xung</span>}
+                      </td>
+                      <td className="lh-bar-cell">
+                        <div className={`lh-mini-bar ${ln.isMoving ? 'is-moving' : ''}`}>
+                          {ln.isYang ? (
+                            <span className="yang-bar" />
+                          ) : (
+                            <>
+                              <span className="yin-half" />
+                              <span className="yin-half" />
+                            </>
+                          )}
+                        </div>
+                        <span className="lh-move-sym">
+                          {ln.isMoving ? (ln.raw === 9 ? '○' : '✕') : ''}
+                        </span>
+                      </td>
+                      <td>
+                        {ln.changedChi ? (
+                          <>
+                            <span className="lh-lucthan">{ln.changedLucThan}</span>{' '}
+                            <strong style={{ color: ELEMENTS[ln.changedElement!].color }}>
+                              {ln.changedChi} ({ELEMENTS[ln.changedElement!].name})
+                            </strong>
+                            <span className="lh-transform">{ln.movingTransform}</span>
+                          </>
+                        ) : (
+                          <span style={{ color: 'var(--ink-muted)' }}>—</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="hexagram-trio">
             <div className="hex-card is-primary">
               <span className="tag tag-vermilion">Quẻ Chủ (Hiện Tại)</span>
               <span className="hex-hanzi">{result.primary.hanzi}</span>
@@ -403,7 +551,7 @@ export const IChingPanel: React.FC<IChingPanelProps> = ({
             </div>
           </div>
 
-          <div className="panel-card" style={{ marginTop: '1.25rem' }}>
+          <div className="panel-card" style={{ marginTop: '1.15rem' }}>
             <div className="section-header">
               <h2>Luận Giải Quẻ Dịch</h2>
               <span className="section-meta">Câu hỏi: “{result.question}”</span>
@@ -431,7 +579,7 @@ export const IChingPanel: React.FC<IChingPanelProps> = ({
             </div>
 
             {result.changed && (
-              <div className="analysis-block" style={{ marginTop: '1rem' }}>
+              <div className="analysis-block" style={{ marginTop: '0.95rem' }}>
                 <h3>Xu Hướng Chuyển Biến Sang {result.changed.name}</h3>
                 <p>{result.changed.summary}</p>
               </div>
@@ -440,37 +588,14 @@ export const IChingPanel: React.FC<IChingPanelProps> = ({
 
           <AiAnalysisBox
             mode="iching"
-            title="Luận Giải Sâu Quẻ Dịch Với Gemini AI"
-            placeholder="VD: Phân tích chi tiết Thể–Dụng Ngũ Hành, Hào Động và lời khuyên hành động..."
-            chartData={{
-              cauHoi: result.question,
-              phuongPhap: result.method,
-              queChu: {
-                ten: `#${result.primary.number} ${result.primary.name} (${result.primary.hanzi})`,
-                thuongQuai: `${result.primary.upperTrigram.name} (${result.primary.upperTrigram.nature}, hành ${result.primary.upperTrigram.element})`,
-                haQuai: `${result.primary.lowerTrigram.name} (${result.primary.lowerTrigram.nature}, hành ${result.primary.lowerTrigram.element})`,
-              },
-              queHo: {
-                ten: `#${result.nuclear.number} ${result.nuclear.name}`,
-                thuongQuai: `${result.nuclear.upperTrigram.name} (hành ${result.nuclear.upperTrigram.element})`,
-                haQuai: `${result.nuclear.lowerTrigram.name} (hành ${result.nuclear.lowerTrigram.element})`,
-              },
-              queBien: result.changed
-                ? {
-                    ten: `#${result.changed.number} ${result.changed.name}`,
-                    thuongQuai: `${result.changed.upperTrigram.name} (hành ${result.changed.upperTrigram.element})`,
-                    haQuai: `${result.changed.lowerTrigram.name} (hành ${result.changed.lowerTrigram.element})`,
-                  }
-                : 'Quẻ tĩnh',
-              haoDong: result.movingLines,
-              cacHao: result.lines,
-            }}
+            title="Luận Giải Sâu Lục Hào &amp; Mai Hoa"
+            placeholder="Nhập thêm bối cảnh câu hỏi để định đúng Dụng Thần Lục Thân..."
+            chartData={aiPayload}
             aiSettings={aiSettings}
             onOpenSettings={onOpenSettings}
           />
         </>
       ) : (
-
         <div className="panel-card">
           <div className="section-header">
             <h2>
@@ -483,8 +608,16 @@ export const IChingPanel: React.FC<IChingPanelProps> = ({
             <HexagramFigure bits={selectedLookup.bits} />
             <div style={{ flex: 1, minWidth: 240 }}>
               <div style={{ fontSize: '0.84rem', color: 'var(--ink-secondary)', marginBottom: '0.4rem' }}>
-                Thượng Quái: <strong>{selectedLookup.upperTrigram.symbol} {selectedLookup.upperTrigram.name} ({selectedLookup.upperTrigram.nature})</strong> ·
-                Hạ Quái: <strong>{selectedLookup.lowerTrigram.symbol} {selectedLookup.lowerTrigram.name} ({selectedLookup.lowerTrigram.nature})</strong>
+                Thượng Quái:{' '}
+                <strong>
+                  {selectedLookup.upperTrigram.symbol} {selectedLookup.upperTrigram.name} (
+                  {selectedLookup.upperTrigram.nature})
+                </strong>{' '}
+                · Hạ Quái:{' '}
+                <strong>
+                  {selectedLookup.lowerTrigram.symbol} {selectedLookup.lowerTrigram.name} (
+                  {selectedLookup.lowerTrigram.nature})
+                </strong>
               </div>
               <p style={{ margin: 0, fontSize: '0.92rem' }}>{selectedLookup.summary}</p>
             </div>
@@ -509,4 +642,3 @@ export const IChingPanel: React.FC<IChingPanelProps> = ({
     </section>
   );
 };
-

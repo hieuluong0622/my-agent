@@ -58,6 +58,10 @@ export const BaziPanel: React.FC<BaziPanelProps> = ({
         truongSinh: p.truongSinh,
       })),
       nhatChu: `${chart.dayMaster.archetypeTitle} — ${chart.strength.level} (${chart.strength.supportRatio}%)`,
+      dieuHau: chart.dieuHau,
+      cachCuc: chart.structure,
+      khongVong: chart.khongVong,
+      thanSat: chart.thanSat.map((t) => `${t.name} tại ${t.pillars.join(', ')}`),
       nguHanh: chart.elementStats.map((e) => `${e.name}: ${e.percent}% (${e.status})`),
       hinhXungHopHai: chart.natalRelations.map((r) => `${r.type}: ${r.label}`),
       dungThan: chart.dungThan.dung.map((e) => ELEMENTS[e].name),
@@ -292,8 +296,38 @@ export const BaziPanel: React.FC<BaziPanelProps> = ({
           </div>
         </div>
 
+        <div className="analysis-grid" style={{ marginTop: '0.95rem' }}>
+          <div className="analysis-block">
+            <h3>
+              Điều Hầu &amp; Cách Cục · <span className="tag tag-ochre">{chart.structure.type}</span>
+            </h3>
+            <p>
+              <strong>Mùa sinh:</strong> {chart.dieuHau.season} ({chart.dieuHau.climate}). {chart.dieuHau.note}
+              {'\n'}
+              <strong>Cách cục:</strong> {chart.structure.name} — {chart.structure.note}
+            </p>
+          </div>
+
+          <div className="analysis-block">
+            <h3>
+              Thần Sát &amp; Không Vong ({chart.khongVong.join(' – ')})
+            </h3>
+            {chart.thanSat.length === 0 ? (
+              <p style={{ color: 'var(--ink-muted)' }}>Không kích hoạt Thần Sát đặc biệt nổi bật trong 4 trụ gốc.</p>
+            ) : (
+              <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginTop: '0.35rem' }}>
+                {chart.thanSat.map((ts) => (
+                  <span key={ts.name} className="tag tag-thuy" title={ts.meaning}>
+                    {ts.name}: {ts.pillars.join(', ')}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
         <div className="analysis-block" style={{ marginTop: '0.95rem' }}>
-          <h3>Hình – Xung – Hợp – Hại Trong Bản Mệnh</h3>
+          <h3>Hình – Xung – Hợp – Hại – Phá Trong Bản Mệnh</h3>
           {chart.natalRelations.length === 0 ? (
             <p style={{ color: 'var(--ink-muted)' }}>Tứ Trụ bản mệnh thuần hòa, không có Xung/Hình/Hại nổi bật.</p>
           ) : (

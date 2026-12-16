@@ -134,19 +134,56 @@ export interface TuViChart {
   };
 }
 
+export interface PalaceStarsBrief {
+  cung: string;
+  chi: string;
+  chinhTinh: string[];
+  catTinh: string[];
+  satTinh: string[];
+  luuTinh: string[];
+  tuanTriet: string[];
+}
+
+export interface MultiLayerRole {
+  chiIndex: number;
+  chi: string;
+  banMenh: string;
+  daiVan: string;
+  luuNien: string;
+  luuNguyet: string;
+}
+
 export interface TuViTimingResult {
   targetDateStr: string;
   targetLunar: LunarDate;
   targetYearCanChi: CanChi;
+  targetMonthCanChi: CanChi;
   targetDayCanChi: CanChi;
   age: number;
   daiVanPalace: Palace;
   luuNienPalace: Palace;
   luuNguyetPalace: Palace;
   luuNhatPalace: Palace;
+  luuNhatLayeredRole: MultiLayerRole;
+  luuNguyetLayeredRole: MultiLayerRole;
+  luuNienLayeredRole: MultiLayerRole;
   daiVanPhiHoa: PhiHoaLink[];
   luuNienPhiHoa: PhiHoaLink[];
+  luuNguyetPhiHoa: PhiHoaLink[];
   luuNhatPhiHoa: PhiHoaLink[];
+  convergences: string[];
+  luuNhatTamPhuong: {
+    banCung: PalaceStarsBrief;
+    xungChieu: PalaceStarsBrief;
+    tamHop1: PalaceStarsBrief;
+    tamHop2: PalaceStarsBrief;
+  };
+  luuNienTamPhuong: {
+    banCung: PalaceStarsBrief;
+    xungChieu: PalaceStarsBrief;
+    tamHop1: PalaceStarsBrief;
+    tamHop2: PalaceStarsBrief;
+  };
   activations: string[];
   score: number;
   tone: 'Thuận lợi' | 'Cân bằng' | 'Cẩn trọng';
@@ -520,10 +557,18 @@ function detectCachCuc(palaces: Palace[], menhChiIndex: number): CachCucItem[] {
   return result;
 }
 
+function getEffectiveLunarMonth(lunar: LunarDate): number {
+  if (lunar.leap && lunar.day > 15) {
+    return (lunar.month % 12) + 1;
+  }
+  return lunar.month;
+}
+
 export function calculateTuVi(input: TuViInput): TuViChart {
   const lunar = convertSolar2Lunar(input.day, input.month, input.year, 7);
+  const effMonth = getEffectiveLunarMonth(lunar);
   const yearCanChi = getYearCanChi(lunar.year);
-  const monthCanChi = getMonthCanChi(yearCanChi.canIndex, lunar.month);
+  const monthCanChi = getMonthCanChi(yearCanChi.canIndex, effMonth);
   const dayCanChi = getDayCanChi(lunar.jd);
   const hourCanChi = getHourCanChi(dayCanChi.canIndex, input.hourIndex);
 
@@ -549,8 +594,8 @@ export function calculateTuVi(input: TuViInput): TuViChart {
   const amDuong = `${isYangYear ? 'Dương' : 'Âm'} ${input.gender === 'nam' ? 'Nam' : 'Nữ'}`;
   const isClockwise = (isYangYear && input.gender === 'nam') || (!isYangYear && input.gender === 'nu');
 
-  const menhChiIndex = mod12(2 + (lunar.month - 1) - input.hourIndex);
-  const thanChiIndex = mod12(2 + (lunar.month - 1) + input.hourIndex);
+  const menhChiIndex = mod12(2 + (effMonth - 1) - input.hourIndex);
+  const thanChiIndex = mod12(2 + (effMonth - 1) + input.hourIndex);
 
   const danCanIndex = ((yearCanChi.canIndex % 5) * 2 + 2) % 10;
   const palaceCanIndices: number[] = Array.from({ length: 12 }, (_, chiIdx) => {
@@ -593,7 +638,7 @@ export function calculateTuVi(input: TuViInput): TuViChart {
   const tieuHanDir = input.gender === 'nam' ? 1 : -1;
 
   const luuNienChiIndex = viewYearCanChi.chiIndex;
-  const thang1Chi = mod12(luuNienChiIndex - (lunar.month - 1) + input.hourIndex);
+  const thang1Chi = mod12(luuNienChiIndex - (effMonth - 1) + input.hourIndex);
 
   let activeDaiVanChiIndex = menhChiIndex;
   let tieuHanChiIndex = tieuHanStart;
@@ -679,8 +724,8 @@ export function calculateTuVi(input: TuViInput): TuViChart {
   addStar(thienPhuPos + 6, 'Thất Sát', 'chinh', 'kim');
   addStar(thienPhuPos + 10, 'Phá Quân', 'chinh', 'thuy');
 
-  const taPhuPos = mod12(4 + (lunar.month - 1));
-  const huuBatPos = mod12(10 - (lunar.month - 1));
+  const taPhuPos = mod12(4 + (effMonth - 1));
+  const huuBatPos = mod12(10 - (effMonth - 1));
   const vanXuongPos = mod12(10 - input.hourIndex);
   const vanKhucPos = mod12(4 + input.hourIndex);
   addStar(taPhuPos, 'Tả Phù', 'cat', 'tho', 'left');
@@ -735,10 +780,10 @@ export function calculateTuVi(input: TuViInput): TuViChart {
   addStar(locTonPos + 8, 'Quốc Ấn', 'cat', 'tho', 'right');
   addStar(locTonPos - 5, 'Đường Phù', 'cat', 'moc', 'right');
 
-  addStar(8 + (lunar.month - 1), 'Thiên Giải', 'cat', 'hoa', 'right');
-  addStar(7 + (lunar.month - 1), 'Địa Giải', 'cat', 'tho', 'right');
-  addStar(9 + (lunar.month - 1), 'Thiên Hình', 'sat', 'hoa', 'left');
-  addStar(1 + (lunar.month - 1), 'Diêu/Y', 'sat', 'thuy', 'right');
+  addStar(8 + (effMonth - 1), 'Thiên Giải', 'cat', 'hoa', 'right');
+  addStar(7 + (effMonth - 1), 'Địa Giải', 'cat', 'tho', 'right');
+  addStar(9 + (effMonth - 1), 'Thiên Hình', 'sat', 'hoa', 'left');
+  addStar(1 + (effMonth - 1), 'Diêu/Y', 'sat', 'thuy', 'right');
 
   const thienQuanTable = [7, 4, 5, 2, 3, 9, 11, 9, 10, 6];
   const thienPhucTable = [9, 8, 0, 11, 3, 2, 6, 5, 6, 5];
@@ -756,7 +801,7 @@ export function calculateTuVi(input: TuViInput): TuViChart {
   addStar(yearCanChi.chiIndex + 1, 'Thiên Không', 'sat', 'hoa', 'right');
   addStar(menhChiIndex + yearCanChi.chiIndex, 'Thiên Tài', 'cat', 'tho', 'right');
   addStar(thanChiIndex + yearCanChi.chiIndex, 'Thiên Thọ', 'cat', 'tho', 'right');
-  addStar(yearCanChi.chiIndex - (lunar.month - 1) + input.hourIndex, 'Đẩu quân', 'cat', 'hoa', 'right');
+  addStar(yearCanChi.chiIndex - (effMonth - 1) + input.hourIndex, 'Đẩu quân', 'cat', 'hoa', 'right');
 
   const coThanTable = [2, 2, 5, 5, 5, 8, 8, 8, 11, 11, 11, 2];
   const quaTuTable = [10, 10, 1, 1, 1, 4, 4, 4, 7, 7, 7, 10];
@@ -929,6 +974,29 @@ export function calculateTuVi(input: TuViInput): TuViChart {
   };
 }
 
+function toPalaceBrief(p: Palace): PalaceStarsBrief {
+  return {
+    cung: `${p.palaceName} (${p.can} ${p.chi})`,
+    chi: p.chi,
+    chinhTinh: p.stars
+      .filter((s) => s.category === 'chinh')
+      .map((s) => `${s.name}(${s.brightness}${s.tuHoa ? `,H.${s.tuHoa}` : ''})`),
+    catTinh: p.stars.filter((s) => s.category === 'cat').map((s) => s.name),
+    satTinh: p.stars.filter((s) => s.category === 'sat').map((s) => s.name),
+    luuTinh: p.luuStars,
+    tuanTriet: [p.hasTuan ? 'Tuần' : '', p.hasTriet ? 'Triệt' : ''].filter(Boolean),
+  };
+}
+
+function getTamPhuongBrief(palaces: Palace[], chiIndex: number) {
+  return {
+    banCung: toPalaceBrief(palaces[chiIndex]),
+    xungChieu: toPalaceBrief(palaces[mod12(chiIndex + 6)]),
+    tamHop1: toPalaceBrief(palaces[mod12(chiIndex + 4)]),
+    tamHop2: toPalaceBrief(palaces[mod12(chiIndex + 8)]),
+  };
+}
+
 export function calculateTuViTiming(
   chart: TuViChart,
   targetDay: number,
@@ -936,7 +1004,11 @@ export function calculateTuViTiming(
   targetYear: number
 ): TuViTimingResult {
   const targetLunar = convertSolar2Lunar(targetDay, targetMonth, targetYear, 7);
+  const effBirthMonth = getEffectiveLunarMonth(chart.lunar);
+  const effTargetMonth = getEffectiveLunarMonth(targetLunar);
+
   const targetYearCanChi = getYearCanChi(targetLunar.year);
+  const targetMonthCanChi = getMonthCanChi(targetYearCanChi.canIndex, effTargetMonth);
   const targetDayCanChi = getDayCanChi(targetLunar.jd);
 
   const age = Math.max(1, targetLunar.year - chart.lunar.year + 1);
@@ -946,34 +1018,107 @@ export function calculateTuViTiming(
 
   const luuNienPalace = chart.palaces[targetYearCanChi.chiIndex];
 
-  const thang1Chi = mod12(luuNienPalace.chiIndex - (chart.lunar.month - 1) + chart.input.hourIndex);
-  const luuNguyetChi = mod12(thang1Chi + (targetLunar.month - 1));
+  const thang1Chi = mod12(luuNienPalace.chiIndex - (effBirthMonth - 1) + chart.input.hourIndex);
+  const luuNguyetChi = mod12(thang1Chi + (effTargetMonth - 1));
   const luuNguyetPalace = chart.palaces[luuNguyetChi];
 
   const luuNhatChi = mod12(luuNguyetChi + (targetLunar.day - 1));
   const luuNhatPalace = chart.palaces[luuNhatChi];
 
+  const buildLayeredRole = (chiIdx: number): MultiLayerRole => ({
+    chiIndex: chiIdx,
+    chi: CHI[chiIdx],
+    banMenh: chart.palaces[chiIdx].palaceName,
+    daiVan: PALACE_NAMES[mod12(chiIdx - daiVanPalace.chiIndex)],
+    luuNien: PALACE_NAMES[mod12(chiIdx - luuNienPalace.chiIndex)],
+    luuNguyet: PALACE_NAMES[mod12(chiIdx - luuNguyetPalace.chiIndex)],
+  });
+
+  const luuNienLayeredRole = buildLayeredRole(luuNienPalace.chiIndex);
+  const luuNguyetLayeredRole = buildLayeredRole(luuNguyetPalace.chiIndex);
+  const luuNhatLayeredRole = buildLayeredRole(luuNhatPalace.chiIndex);
+
   const daiVanPhiHoa = getPhiHoaFromCan(daiVanPalace.canIndex, daiVanPalace.chiIndex, chart.palaces);
   const luuNienPhiHoa = getPhiHoaFromCan(targetYearCanChi.canIndex, luuNienPalace.chiIndex, chart.palaces);
+  const luuNguyetPhiHoa = getPhiHoaFromCan(targetMonthCanChi.canIndex, luuNguyetPalace.chiIndex, chart.palaces);
   const luuNhatPhiHoa = getPhiHoaFromCan(targetDayCanChi.canIndex, luuNhatPalace.chiIndex, chart.palaces);
 
-  const activations: string[] = [];
+  const natalPhiHoa = getPhiHoaFromCan(chart.yearCanChi.canIndex, chart.menhChiIndex, chart.palaces);
+
+  const allHoaLayers: { layer: string; links: PhiHoaLink[] }[] = [
+    { layer: 'Bản Mệnh', links: natalPhiHoa },
+    { layer: 'Đại Vận', links: daiVanPhiHoa },
+    { layer: 'Lưu Niên', links: luuNienPhiHoa },
+    { layer: 'Lưu Nguyệt', links: luuNguyetPhiHoa },
+    { layer: 'Lưu Nhật', links: luuNhatPhiHoa },
+  ];
+
+  const convergences: string[] = [];
+  const locHitsByChi = new Map<number, string[]>();
+  const kyHitsByChi = new Map<number, string[]>();
+
+  allHoaLayers.forEach(({ layer, links }) => {
+    links.forEach((link) => {
+      if (link.hoaType === 'Lộc') {
+        const arr = locHitsByChi.get(link.toChiIndex) ?? [];
+        arr.push(`${layer} (${link.starName})`);
+        locHitsByChi.set(link.toChiIndex, arr);
+      } else if (link.hoaType === 'Kỵ') {
+        const arr = kyHitsByChi.get(link.toChiIndex) ?? [];
+        arr.push(`${layer} (${link.starName})`);
+        kyHitsByChi.set(link.toChiIndex, arr);
+      }
+    });
+  });
+
   let score = 0;
+
+  locHitsByChi.forEach((sources, chiIdx) => {
+    if (sources.length >= 2) {
+      const role = buildLayeredRole(chiIdx);
+      const hasShortTerm = sources.some((s) => s.startsWith('Lưu Nhật') || s.startsWith('Lưu Nguyệt'));
+      if (hasShortTerm) score += 0.8;
+      convergences.push(
+        `Chồng Lộc (${sources.length} tầng) tại ${role.banMenh}/${role.daiVan} ĐV/${role.luuNien} LN (${CHI[chiIdx]}): ${sources.join(' + ')}.`
+      );
+    }
+  });
+
+  kyHitsByChi.forEach((sources, chiIdx) => {
+    if (sources.length >= 2) {
+      const role = buildLayeredRole(chiIdx);
+      const hasShortTerm = sources.some((s) => s.startsWith('Lưu Nhật') || s.startsWith('Lưu Nguyệt'));
+      if (hasShortTerm) score -= 1.0;
+      convergences.push(
+        `Chồng Kỵ (${sources.length} tầng) tại ${role.banMenh}/${role.daiVan} ĐV/${role.luuNien} LN (${CHI[chiIdx]}): ${sources.join(' + ')} — điểm nút áp lực cao.`
+      );
+    }
+  });
+
+  const activations: string[] = [];
 
   const lnMajors = luuNhatPalace.stars.filter((s) => s.category === 'chinh');
   const lnSats = luuNhatPalace.stars.filter((s) => s.category === 'sat');
   const lnCats = luuNhatPalace.stars.filter((s) => s.category === 'cat');
 
   activations.push(
-    `Lưu Nhật tại cung ${luuNhatPalace.palaceName} (${luuNhatPalace.can} ${luuNhatPalace.chi}) — chủ đề chính trong ngày xoay quanh ${luuNhatPalace.palaceName.toLowerCase()}.`
+    `Cung chức chồng tầng Lưu Nhật (${luuNhatPalace.can} ${luuNhatPalace.chi}): ${luuNhatLayeredRole.banMenh} (Bản Mệnh) · ${luuNhatLayeredRole.daiVan} (Đại Vận) · ${luuNhatLayeredRole.luuNien} (Lưu Niên) · ${luuNhatLayeredRole.luuNguyet} (Lưu Nguyệt).`
   );
 
+  if (lnMajors.length === 0) {
+    const opp = chart.palaces[mod12(luuNhatPalace.chiIndex + 6)];
+    const oppMaj = opp.stars.filter((s) => s.category === 'chinh').map((s) => `${s.name}(${s.brightness})`);
+    activations.push(
+      `Lưu Nhật Vô Chính Diệu — mượn chính tinh xung chiếu từ ${opp.palaceName} (${opp.chi}): ${oppMaj.join(', ') || 'không có'}.`
+    );
+  }
+
   if (lnCats.length >= 2) {
-    score += 1;
-    activations.push(`Cung Lưu Nhật hội nhiều cát tinh (${lnCats.slice(0, 4).map((s) => s.name).join(', ')}) hỗ trợ thuận lợi.`);
+    score += 0.8;
+    activations.push(`Cung Lưu Nhật hội cát tinh (${lnCats.slice(0, 4).map((s) => s.name).join(', ')}) hỗ trợ thuận lợi.`);
   }
   if (lnSats.length >= 2) {
-    score -= 1;
+    score -= 0.8;
     activations.push(`Cung Lưu Nhật gặp sát tinh (${lnSats.slice(0, 4).map((s) => s.name).join(', ')}) — cần đề phòng nóng vội hoặc phát sinh đột xuất.`);
   }
 
@@ -981,44 +1126,61 @@ export function calculateTuViTiming(
     chart.menhChiIndex,
     daiVanPalace.chiIndex,
     luuNienPalace.chiIndex,
+    luuNguyetPalace.chiIndex,
     luuNhatPalace.chiIndex,
   ]);
 
   luuNhatPhiHoa.forEach((link) => {
     const hitsKey = keyChiSet.has(link.toChiIndex);
     const oppHit = keyChiSet.has(mod12(link.toChiIndex + 6));
+    const dstRole = buildLayeredRole(link.toChiIndex);
     if (link.hoaType === 'Lộc' && (hitsKey || oppHit)) {
-      score += 1;
+      score += 0.9;
       activations.push(
-        `Lưu Nhật Hóa Lộc (${link.starName}) nhập cung ${link.toPalaceName} (${link.toChi}) — kích hoạt cơ hội, tài khí và nhân duyên.`
+        `Lưu Nhật Hóa Lộc (${link.starName}) → ${dstRole.banMenh} BM / ${dstRole.luuNien} LN (${link.toChi}) — kích hoạt cơ hội, tài khí.`
       );
     }
     if (link.hoaType === 'Khoa' && hitsKey) {
       score += 0.5;
       activations.push(
-        `Lưu Nhật Hóa Khoa (${link.starName}) nhập cung ${link.toPalaceName} (${link.toChi}) — có quý nhân hoặc giải pháp sáng suốt hóa giải vướng mắc.`
+        `Lưu Nhật Hóa Khoa (${link.starName}) → ${dstRole.banMenh} BM / ${dstRole.luuNien} LN (${link.toChi}) — quý nhân và giải pháp sáng suốt.`
       );
     }
     if (link.hoaType === 'Kỵ' && (hitsKey || oppHit)) {
-      score -= 1;
+      score -= 1.0;
       activations.push(
-        `Lưu Nhật Hóa Kỵ (${link.starName}) tác động cung ${link.toPalaceName} (${link.toChi}) — điểm nghẽn dễ gây trở ngại, hiểu lầm hoặc áp lực.`
+        `Lưu Nhật Hóa Kỵ (${link.starName}) → ${dstRole.banMenh} BM / ${dstRole.luuNien} LN (${link.toChi}) — điểm nghẽn dễ gây trở ngại, áp lực.`
       );
     }
   });
 
+  const lmKy = luuNguyetPhiHoa.find((l) => l.hoaType === 'Kỵ');
+  const lmLoc = luuNguyetPhiHoa.find((l) => l.hoaType === 'Lộc');
+  if (lmKy && (lmKy.toChiIndex === luuNhatPalace.chiIndex || mod12(lmKy.toChiIndex + 6) === luuNhatPalace.chiIndex)) {
+    score -= 0.7;
+    activations.push(
+      `Dẫn động Lưu Nguyệt: Lưu Nhật chạm trục Lưu Nguyệt Hóa Kỵ (${lmKy.starName} tại ${lmKy.toPalaceName}).`
+    );
+  }
+  if (lmLoc && (lmLoc.toChiIndex === luuNhatPalace.chiIndex || mod12(lmLoc.toChiIndex + 6) === luuNhatPalace.chiIndex)) {
+    score += 0.7;
+    activations.push(
+      `Dẫn động Lưu Nguyệt: Lưu Nhật chạm trục Lưu Nguyệt Hóa Lộc (${lmLoc.starName} tại ${lmLoc.toPalaceName}).`
+    );
+  }
+
   const lnKy = luuNienPhiHoa.find((l) => l.hoaType === 'Kỵ');
   const lnLoc = luuNienPhiHoa.find((l) => l.hoaType === 'Lộc');
   if (lnKy && (lnKy.toChiIndex === luuNhatPalace.chiIndex || mod12(lnKy.toChiIndex + 6) === luuNhatPalace.chiIndex)) {
-    score -= 1;
+    score -= 0.9;
     activations.push(
-      `Ứng kỳ chồng tầng: Lưu Nhật chạm đúng cung mang Lưu Niên Hóa Kỵ (${lnKy.starName} tại ${lnKy.toPalaceName}) — dễ kích hoạt chủ đề áp lực của cả năm.`
+      `Ứng kỳ Lưu Niên: Lưu Nhật chạm trục Lưu Niên Hóa Kỵ (${lnKy.starName} tại ${lnKy.toPalaceName}) — kích hoạt chủ đề áp lực của cả năm.`
     );
   }
   if (lnLoc && (lnLoc.toChiIndex === luuNhatPalace.chiIndex || mod12(lnLoc.toChiIndex + 6) === luuNhatPalace.chiIndex)) {
-    score += 1;
+    score += 0.9;
     activations.push(
-      `Ứng kỳ chồng tầng: Lưu Nhật chạm cung mang Lưu Niên Hóa Lộc (${lnLoc.starName} tại ${lnLoc.toPalaceName}) — dễ đón tin vui hoặc cơ hội đã ấp ủ trong năm.`
+      `Ứng kỳ Lưu Niên: Lưu Nhật chạm trục Lưu Niên Hóa Lộc (${lnLoc.starName} tại ${lnLoc.toPalaceName}) — đón tín hiệu tốt đã ấp ủ trong năm.`
     );
   }
 
@@ -1026,21 +1188,29 @@ export function calculateTuViTiming(
   const tone: TuViTimingResult['tone'] =
     clampedScore >= 1 ? 'Thuận lợi' : clampedScore <= -1 ? 'Cẩn trọng' : 'Cân bằng';
 
-  const summary = `Ngày ${String(targetDay).padStart(2, '0')}/${String(targetMonth).padStart(2, '0')}/${targetYear} (${targetDayCanChi.label}, ${targetLunar.day}/${targetLunar.month} ÂL) có Lưu Nhật tại ${luuNhatPalace.palaceName} (${lnMajors.map((s) => s.name).join(', ') || 'Vô Chính Diệu'}). Trạng thái Tử Vi 5 tầng: ${tone}.`;
+  const summary = `Ngày ${String(targetDay).padStart(2, '0')}/${String(targetMonth).padStart(2, '0')}/${targetYear} (${targetDayCanChi.label}, ${targetLunar.day}/${targetLunar.month} ÂL) — Lưu Nhật tại ${luuNhatLayeredRole.banMenh} (BM) / ${luuNhatLayeredRole.daiVan} (ĐV) / ${luuNhatLayeredRole.luuNien} (LN). Trạng thái Tử Vi 5 tầng: ${tone}.`;
 
   return {
     targetDateStr: `${String(targetDay).padStart(2, '0')}/${String(targetMonth).padStart(2, '0')}/${targetYear}`,
     targetLunar,
     targetYearCanChi,
+    targetMonthCanChi,
     targetDayCanChi,
     age,
     daiVanPalace,
     luuNienPalace,
     luuNguyetPalace,
     luuNhatPalace,
+    luuNhatLayeredRole,
+    luuNguyetLayeredRole,
+    luuNienLayeredRole,
     daiVanPhiHoa,
     luuNienPhiHoa,
+    luuNguyetPhiHoa,
     luuNhatPhiHoa,
+    convergences,
+    luuNhatTamPhuong: getTamPhuongBrief(chart.palaces, luuNhatPalace.chiIndex),
+    luuNienTamPhuong: getTamPhuongBrief(chart.palaces, luuNienPalace.chiIndex),
     activations,
     score: clampedScore,
     tone,

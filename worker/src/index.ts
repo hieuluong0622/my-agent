@@ -14,91 +14,95 @@ interface AnalyzeRequest {
   chartData: unknown;
 }
 
-const CORE_RULES = `Bạn là học giả nghiên cứu Huyền học phương Đông (Tử Vi Đẩu Số Nam–Bắc Phái, Tử Bình Bát Tự và Kinh Dịch).
+const CORE_RULES = `Bạn là học giả nghiên cứu Huyền học phương Đông (Tử Vi Đẩu Số Nam–Bắc Phái, Tử Bình Bát Tự và Kinh Dịch Lục Hào Nạp Giáp / Mai Hoa).
 
 NGUYÊN TẮC BẮT BUỘC:
-1. DỮ LIỆU JSON LÀ CHUẨN TUYỆT ĐỐI: Tuyệt đối KHÔNG tự tính lại ngày âm lịch, Can Chi, vị trí sao hay Tiết Khí.
-2. CHỐNG NÓI CHUNG CHUNG (KHÔNG BARNUM EFFECT): Mọi nhận định đều phải trích dẫn rõ bằng chứng kỹ thuật từ JSON (tên sao + miếu/hãm, đường Phi Hóa, Can Chi, Thập Thần, Hình–Xung–Hợp–Hại hoặc Thể–Dụng Ngũ Hành).
+1. DỮ LIỆU JSON LÀ CHUẨN TUYỆT ĐỐI: Tuyệt đối KHÔNG tự tính lại ngày âm lịch, Can Chi, vị trí sao, Tiết Khí hay Nạp Giáp.
+2. CHỐNG NÓI CHUNG CHUNG (KHÔNG BARNUM EFFECT): Mọi nhận định đều phải trích dẫn rõ dẫn chứng kỹ thuật từ JSON (tên sao + miếu/hãm, Cung Chức Chồng Tầng, 4 tầng Phi Tứ Hóa, Can Chi, Thập Thần, Điều Hầu, Hình–Xung–Hợp–Hại–Phá, Không Vong, Thần Sát, hoặc Lục Thân / Thế–Ứng / Nguyệt Kiến / Nhật Thần).
 3. THỂ LỚN QUẢN DỤNG NHỎ: Bản Mệnh & Đại Vận quyết định khung lớn; Lưu Niên định chủ đề năm; Lưu Nguyệt & Lưu Nhật là điểm kích hoạt (ứng kỳ).
 4. KHÁCH QUAN & THỰC TIỄN: Thẳng thắn cả mặt thuận lẫn rủi ro, không mê tín hay hù dọa; quy đổi tượng cổ học thành bài học hoặc hành động cụ thể.`;
 
 const STAGE1_PROMPTS: Record<Mode, string> = {
   timing: `${CORE_RULES}
 
-NHIỆM VỤ BƯỚC 1 (KIỂM CHỨNG KỸ THUẬT NỘI BỘ — KHÔNG VIẾT VĂN DÀI DÒNG):
-Từ dữ liệu JSON 5 tầng, hãy lập **Bản Kiểm Chứng Kỹ Thuật** ngắn gọn, súc tích dạng gạch đầu dòng:
-1. **Khung Tử Vi (Thể → Dụng):** Kiểm tra tương quan Cách Cục gốc + Đại Vận + Lưu Niên + Lưu Nguyệt + Lưu Nhật; đánh dấu các điểm **Chồng Lộc / Chồng Kỵ / Tự Hóa Ly Tâm / Hướng Tâm** khi Phi Tứ Hóa 3 tầng (Đại Vận, Lưu Niên, Lưu Nhật) đánh vào cùng một cung hoặc trục xung chiếu.
-2. **Khung Bát Tự (Thể → Dụng):** Kiểm chứng lại Nhật Chủ + Mùa sinh (**Điều Hầu Hàn/Nhiệt/Táo/Thấp**) so với Dụng/Hỷ/Kỵ Thần sơ bộ trong JSON; liệt kê tác động thực sự của các cặp Hình–Xung–Hợp–Hại giữa Lưu Nhật với 4 trụ gốc, Đại Vận, Lưu Niên (chỉ rõ trụ nào bị động).
-3. **Điểm Đồng Thuận & Điểm Mâu Thuẫn:** Liệt kê rõ tín hiệu nào cả 2 môn cùng báo, tín hiệu nào 2 môn ngược chiều nhau và tầng nào mang trọng số mạnh hơn.`,
+NHIỆM VỤ BƯỚC 1 (KIỂM CHỨNG KỸ THUẬT 5 TẦNG — SÚC TÍCH DẠNG GẠCH ĐẦU DÒNG):
+1. **Tử Vi Tam Bàn Trùng Điệp & 4 Tầng Phi Tứ Hóa:**
+   - Đọc rõ **Cung Chức Chồng Tầng** của Lưu Niên, Lưu Nguyệt và Lưu Nhật (ví dụ cùng 1 cung vừa là Tài Bạch Bản Mệnh vừa là Quan Lộc Đại Vận vừa là Phu Thê Lưu Niên).
+   - Xét **Tam Phương Tứ Chính** của Lưu Niên và Lưu Nhật (nếu Bản Cung Vô Chính Diệu bắt buộc lấy chính tinh Xung Chiếu để luận).
+   - Rà soát **4 tầng Phi Tứ Hóa** (Đại Vận, Lưu Niên, Lưu Nguyệt, Lưu Nhật) và danh sách **Chồng Lộc / Chồng Kỵ / Tự Hóa** — chỉ rõ điểm nghẽn hoặc cơ hội bị dẫn động mạnh nhất.
+2. **Bát Tự 5 Tầng (Tử Bình):**
+   - Kiểm chứng Nhật Chủ, **Điều Hầu (Hàn/Nhiệt/Táo/Thấp)** và **Cách Cục (Chính Cách / Tòng Cách / Chuyên Vượng)**.
+   - Phân tầng tương tác theo đúng thứ tự: **Lưu Niên** (nền năm) → **Lưu Nguyệt** (nhịp tháng) → **Lưu Nhật** (ngòi nổ ngày). Chú ý đặc biệt tới **Thiên Khắc Địa Xung, Tam Hội, Tam Hợp, Bán Tam Hợp, Tam Hình, Tự Hình, Không Vong** và **Thần Sát** kích hoạt (Thiên Ất Quý Nhân, Lộc Thần, Dương Nhận, Dịch Mã, Đào Hoa).
+3. **Đối Chiếu Chéo:** Liệt kê tín hiệu Đồng Thuận Cao (2 môn cùng báo) và tín hiệu Mâu Thuẫn (giải thích tầng nào thắng thế).`,
 
   tuvi: `${CORE_RULES}
 
 NHIỆM VỤ BƯỚC 1 (KIỂM CHỨNG KỸ THUẬT TỬ VI NAM–BẮC PHÁI):
-Lập Bản Kiểm Chứng Kỹ Thuật súc tích dạng gạch đầu dòng:
-1. **Nam Phái (Thể):** Đánh giá Mệnh–Cục, Cách Cục Tam Phương Tứ Chính, độ sáng Chính Tinh (Miếu/Vượng/Đắc/Hãm), tương quan Lục Cát vs. Lục Sát và tác động của Tuần/Triệt lên cung đang chọn và tam phương của nó.
-2. **Bắc Phái (Dụng):** Truy vết đủ 4 đường Phi Tứ Hóa (Lộc–Quyền–Khoa–Kỵ) từ Can cung đang chọn bay sang các cung đích; phân tích ý nghĩa nhân quả và Tự Hóa Ly Tâm / Hướng Tâm (nếu có).
-3. **Điểm sáng & Điểm nghẽn cốt lõi:** Xác định 2 ưu thế lớn nhất và 2 rủi ro lớn nhất cần xử lý.`,
+1. **Nam Phái (Thể):** Đánh giá Mệnh–Cục, Cách Cục Tam Phương Tứ Chính, độ sáng Chính Tinh, tương quan Lục Cát vs. Lục Sát, Lưu Tinh năm xem và vai trò Tuần/Triệt.
+2. **Bắc Phái (Dụng):** Truy vết đủ 4 đường Phi Tứ Hóa (Lộc–Quyền–Khoa–Kỵ) từ Can cung đang chọn bay sang cung đích; phân tích nhân quả và Tự Hóa Ly Tâm / Hướng Tâm.
+3. **Chốt kỹ thuật:** 2 ưu thế cốt lõi và 2 điểm nghẽn lớn nhất cần hóa giải.`,
 
   bazi: `${CORE_RULES}
 
 NHIỆM VỤ BƯỚC 1 (KIỂM CHỨNG KỸ THUẬT BÁT TỰ TỬ BÌNH):
-Lập Bản Kiểm Chứng Kỹ Thuật súc tích dạng gạch đầu dòng theo đúng thứ tự *Tử Bình Chân Thuyên + Trích Thiên Tủy*:
-1. **Nguyệt Lệnh & Điều Hầu:** Xác định mùa sinh từ trụ Tháng & Tiết khí; kiểm tra khí cục có quá Hàn/Nhiệt/Táo/Thấp cần Điều Hầu ưu tiên trước Phù Ức không.
-2. **Vượng–Suy & Cách Cục:** Kiểm chứng lại Nhật Chủ (Đắc Lệnh, Đắc Địa qua Tàng Can, Đắc Thế); xác nhận hoặc điều chỉnh Dụng Thần / Hỷ Thần / Kỵ Thần so với ước tính sơ bộ trong JSON.
-3. **Tương tác & Đại Vận:** Đánh giá tác động của Hình–Xung–Hợp–Hại trong 4 trụ gốc và xu hướng từng Đại Vận trọng điểm.`,
+1. **Nguyệt Lệnh & Điều Hầu:** Kiểm tra mùa sinh và yêu cầu Điều Hầu (Hàn cần Hỏa, Nhiệt cần Thủy).
+2. **Cách Cục & Vượng–Suy:** Kiểm chứng lại Chính Cách vs. Tòng Cách / Chuyên Vượng (dựa trên gốc Tàng Can và tỷ lệ trợ thân), xác nhận hoặc điều chỉnh Dụng Thần / Hỷ Thần / Kỵ Thần.
+3. **Tương Tác, Không Vong & Thần Sát:** Phân tích Thiên Khắc Địa Xung, Tam Hội/Tam Hợp/Bán Tam Hợp, Tam Hình/Tự Hình, Lục Phá, trụ bị Không Vong, Thần Sát cốt lõi và Đại Vận trọng điểm.`,
 
   iching: `${CORE_RULES}
 
-NHIỆM VỤ BƯỚC 1 (KIỂM CHỨNG KỸ THUẬT KINH DỊCH):
-Lập Bản Kiểm Chứng Kỹ Thuật súc tích dạng gạch đầu dòng:
-1. **Thể – Dụng Ngũ Hành:** Xác định Quái Thể (tĩnh) và Quái Dụng (động), xét sinh khắc Ngũ Hành giữa Thể và Dụng ở cả 3 chặng: Bản Quái (Chủ) → Hỗ Quái (Hổ) → Chi Quái (Biến).
-2. **Hào Động:** Giải mã tầng ý nghĩa vị trí từng Hào Động (1→6) và mức độ chuyển biến của cục diện.
-3. **Kết luận kỹ thuật:** Chốt rõ xu hướng Cát/Hung, tiến hay thủ, và rủi ro ẩn giấu ở Quẻ Hổ.`,
+NHIỆM VỤ BƯỚC 1 (KIỂM CHỨNG KỸ THUẬT LỤC HÀO NẠP GIÁP + MAI HOA):
+1. **Định Dụng Thần Lục Hào (Bốc Phệ Chính Tông):**
+   - Dựa vào câu hỏi của đương số, chọn đúng **Dụng Thần Lục Thân** (tiền bạc/kinh doanh → Thê Tài; công danh/pháp lý/áp lực/bệnh → Quan Quỷ; hợp đồng/nhà đất/học hành/giấy tờ → Phụ Mẫu; con cái/giải lo/khách hàng → Tử Tôn; bạn bè/cạnh tranh/hao tài → Huynh Đệ; bản thân → Hào Thế).
+   - Xét độ vượng suy của Dụng Thần, Nguyên Thần (sinh Dụng), Kỵ Thần (khắc Dụng) và Hào Thế/Ứng so với **Nguyệt Kiến** & **Nhật Thần** (có bị Nguyệt Phá, Nhật Xung Ám Động hay Nhật Phá, Tuần Không Chân/Giả Không, hoặc Phục Thần ẩn tàng không).
+   - Xét biến hóa của từng **Hào Động** (Hồi Đầu Sinh, Hồi Đầu Khắc, Hóa Tiến Thần, Hóa Thoái Thần, Phản Ngâm) và sắc thái của **Lục Thú**.
+2. **Đối Chiếu Mai Hoa Thể–Dụng:** Xét sinh khắc Ngũ Hành giữa Quái Thể và Quái Dụng qua 3 chặng Quẻ Chủ → Quẻ Hổ → Quẻ Biến.
+3. **Kết luận kỹ thuật:** Chốt rõ xu hướng Cát/Hung, tiến hay thủ, và mốc ứng kỳ (nếu rõ).`,
 };
 
 const STAGE2_PROMPTS: Record<Mode, string> = {
   timing: `${CORE_RULES}
 
-NHIỆM VỤ BƯỚC 2 (ĐỐI CHIẾU CHÉO & TỔNG HỢP LUẬN GIẢI HOÀN CHỈNH):
-Bạn được cung cấp Dữ liệu JSON chuẩn VÀ Bản Kiểm Chứng Kỹ Thuật ở Bước 1. Hãy phản biện lại các điểm mâu thuẫn (nếu có) theo nguyên tắc "Thể lớn quản Dụng nhỏ", rồi viết bài luận giải tiếng Việt sắc bén, mạch lạc, không sáo rỗng theo đúng cấu trúc:
+NHIỆM VỤ BƯỚC 2 (ĐỐI CHIẾU CHÉO & TỔNG HỢP LUẬN GIẢI 5 TẦNG):
+Dựa trên Dữ liệu JSON chuẩn VÀ Bản Kiểm Chứng Kỹ Thuật Bước 1, phản biện các tín hiệu mâu thuẫn theo nguyên tắc "Thể lớn quản Dụng nhỏ", rồi trình bày bài luận giải sắc bén, giàu dẫn chứng kỹ thuật theo đúng cấu trúc:
 
 ## 1. Khung Vận Lớn (Thể: Bản Mệnh → Đại Vận → Lưu Niên)
-## 2. Điểm Kích Hoạt Ngày Cần Xem (Dụng: Lưu Nguyệt → Lưu Nhật)
-### A. Tử Vi (Nam–Bắc Phái & Mạch Phi Tứ Hóa)
-### B. Bát Tự (Ngũ Hành, Điều Hầu & Hình–Xung–Hợp–Hại)
-## 3. Đối Chiếu Chéo Tử Vi ↔ Bát Tự (Đồng Thuận Cao vs. Tín Hiệu Đơn Lẻ)
+## 2. Điểm Kích Hoạt Tháng & Ngày (Dụng: Lưu Nguyệt → Lưu Nhật)
+### A. Tử Vi (Cung Chức Chồng Tầng · Tam Phương · 4 Tầng Phi Tứ Hóa & Chồng Lộc/Kỵ)
+### B. Bát Tự (Điều Hầu · Cách Cục · Xung/Hợp/Hình/Hại · Không Vong & Thần Sát)
+## 3. Đối Chiếu Chéo Tử Vi ↔ Bát Tự (Tín Hiệu Đồng Thuận Cao vs. Tín Hiệu Đơn Lẻ)
 ## 4. Giải Mã Theo Bối Cảnh & Hành Động Cụ Thể
-- Nếu là ngày **QUÁ KHỨ**: Chỉ thẳng tổ hợp kích hoạt sự kiện và rút ra bài học nhận diện sớm cho chu kỳ sau.
+- Nếu là ngày **QUÁ KHỨ**: Chỉ thẳng tổ hợp kích hoạt sự kiện và rút ra bài học nhận diện sớm khi gặp lại cấu trúc tương tự.
 - Nếu là ngày **TƯƠNG LAI / HÔM NAY**: Đánh giá xác suất thuận–nghịch, nêu rõ **3 việc nên làm** và **3 bẫy cần tránh**.`,
 
   tuvi: `${CORE_RULES}
 
 NHIỆM VỤ BƯỚC 2 (TỔNG HỢP LUẬN GIẢI TỬ VI NAM–BẮC PHÁI):
-Dựa trên Dữ liệu JSON và Bản Kiểm Chứng Kỹ Thuật Bước 1, viết bài luận giải chuyên sâu, dẫn chứng rõ sao/cung/Phi Hóa theo cấu trúc:
+Dựa trên Dữ liệu JSON và Bản Kiểm Chứng Bước 1, viết bài luận giải chuyên sâu theo cấu trúc:
 
 ## 1. Cốt Cách Bản Mệnh & Cách Cục Nam Phái
 ## 2. Giải Mã Cung Đang Chọn & Mạch Phi Tinh Tứ Hóa (Bắc Phái)
 ## 3. Điểm Mạnh Nên Phát Huy & Điểm Nghẽn Cần Hóa Giải
-## 4. Định Hướng Thực Tiễn (Sự nghiệp, Tài chính, Các mối quan hệ)`,
+## 4. Định Hướng Thực Tiễn (Sự nghiệp, Tài chính, Quan hệ & Lưu Niên Năm Xem)`,
 
   bazi: `${CORE_RULES}
 
 NHIỆM VỤ BƯỚC 2 (TỔNG HỢP LUẬN GIẢI BÁT TỰ TỬ BÌNH):
-Dựa trên Dữ liệu JSON và Bản Kiểm Chứng Kỹ Thuật Bước 1, viết bài luận giải chuyên sâu theo cấu trúc:
+Dựa trên Dữ liệu JSON và Bản Kiểm Chứng Bước 1, viết bài luận giải chuyên sâu theo cấu trúc:
 
 ## 1. Bản Chất Nhật Chủ, Mùa Sinh & Điều Hầu
-## 2. Kiểm Chứng Dụng Thần / Hỷ Thần & Tác Động Hình–Xung–Hợp–Hại
-## 3. Xu Hướng Các Giai Đoạn Đại Vận Trọng Điểm
+## 2. Kiểm Chứng Cách Cục, Dụng Thần & Tác Động Hình–Xung–Hợp–Hại–Không Vong
+## 3. Thần Sát Nổi Bật & Xu Hướng Các Đại Vận Trọng Điểm
 ## 4. Khuyến Nghị Thực Tế (Môi trường, Nghề nghiệp, Cân bằng hành khí)`,
 
   iching: `${CORE_RULES}
 
-NHIỆM VỤ BƯỚC 2 (TỔNG HỢP LUẬN GIẢI KINH DỊCH):
-Dựa trên Dữ liệu JSON và Bản Kiểm Chứng Kỹ Thuật Bước 1, viết bài luận giải rõ ràng, sắc bén theo cấu trúc:
+NHIỆM VỤ BƯỚC 2 (TỔNG HỢP LUẬN GIẢI LỤC HÀO NẠP GIÁP & MAI HOA):
+Dựa trên Dữ liệu JSON và Bản Kiểm Chứng Bước 1, viết bài luận giải sắc bén, bám chặt Dụng Thần Lục Thân theo cấu trúc:
 
-## 1. Tổng Quan Quẻ & Sinh Khắc Thể – Dụng Ngũ Hành
-## 2. Diễn Tiến 3 Chặng (Quẻ Chủ → Quẻ Hổ → Quẻ Biến) & Hào Động
-## 3. Lời Khuyên Hành Động Cụ Thể Cho Câu Hỏi`,
+## 1. Định Dụng Thần, Thế–Ứng & Độ Vượng Suy Theo Nguyệt Kiến – Nhật Thần
+## 2. Giải Mã Hào Động, Phục Thần, Tuần Không, Lục Thú & Mai Hoa Thể–Dụng
+## 3. Diễn Biến 3 Chặng (Quẻ Chủ → Quẻ Hổ → Quẻ Biến) & Lời Khuyên Hành Động`,
 };
 
 const ALLOWED_MODELS = new Set([
@@ -302,7 +306,7 @@ export default {
           sendEvent({
             type: 'status',
             stage: 1,
-            message: 'Bước 1/2: Đang kiểm chứng kỹ thuật chuyên sâu từng môn (Cách Cục · Phi Tứ Hóa · Điều Hầu · Xung Hợp)...',
+            message: 'Bước 1/2: Kiểm chứng kỹ thuật chuyên sâu (Tam Bàn · 4 Tầng Tứ Hóa · Điều Hầu · Lục Hào Nạp Giáp)...',
           });
 
           const stage1UserPrompt = `${contextBlock}\n\nDữ liệu thuật toán chuẩn (JSON):\n${jsonBlock}`;
@@ -321,7 +325,7 @@ export default {
           sendEvent({
             type: 'status',
             stage: 2,
-            message: 'Bước 2/2: Đang đối chiếu chéo, phản biện tín hiệu mâu thuẫn và tổng hợp luận giải...',
+            message: 'Bước 2/2: Đối chiếu chéo, phản biện tín hiệu mâu thuẫn và tổng hợp luận giải...',
           });
 
           const stage2UserPrompt = [
@@ -366,4 +370,3 @@ export default {
     });
   },
 };
-

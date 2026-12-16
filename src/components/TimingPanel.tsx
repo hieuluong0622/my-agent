@@ -36,10 +36,13 @@ export const TimingPanel: React.FC<TimingPanelProps> = ({
 }) => {
   const [targetIso, setTargetIso] = useState<string>(() => toIsoDate(new Date()));
 
-  const tuviChart = useMemo(() => calculateTuVi(tuviInput), [tuviInput]);
-  const baziChart = useMemo(() => calculateBazi(baziInput), [baziInput]);
-
   const parsed = useMemo(() => parseIsoDate(targetIso), [targetIso]);
+
+  const tuviChart = useMemo(
+    () => calculateTuVi({ ...tuviInput, viewYear: parsed.year }),
+    [tuviInput, parsed.year]
+  );
+  const baziChart = useMemo(() => calculateBazi(baziInput), [baziInput]);
 
   const tuviTiming = useMemo(
     () => calculateTuViTiming(tuviChart, parsed.day, parsed.month, parsed.year),
@@ -89,7 +92,7 @@ export const TimingPanel: React.FC<TimingPanelProps> = ({
       return {
         label: 'Đồng thuận cao — Cần cẩn trọng',
         tagClass: 'tag-vermilion',
-        desc: 'Cả hai môn cùng phát tín hiệu áp lực hoặc biến động. Nên kiểm tra kỹ giấy tờ, tiết chế cảm xúc và chuẩn bị phương án dự phòng (hoặc đối chiếu lại bài học nếu là ngày quá khứ).',
+        desc: 'Cả hai môn cùng phát tín hiệu áp lực hoặc biến động. Nên kiểm tra kỹ giấy tờ, tiết chế cảm xúc và chuẩn bị phương án dự phòng.',
       };
     }
     return {
@@ -100,16 +103,6 @@ export const TimingPanel: React.FC<TimingPanelProps> = ({
   }, [tuviTiming.tone, baziTiming.tone]);
 
   const aiPayload = useMemo(() => {
-    const formatPalaceDetail = (p: typeof tuviTiming.daiVanPalace) => ({
-      cung: `${p.palaceName} (${p.can} ${p.chi})`,
-      chinhTinh: p.stars
-        .filter((s) => s.category === 'chinh')
-        .map((s) => `${s.name}(${s.brightness}${s.tuHoa ? `,H.${s.tuHoa}` : ''})`),
-      catTinh: p.stars.filter((s) => s.category === 'cat').map((s) => s.name),
-      satTinh: p.stars.filter((s) => s.category === 'sat').map((s) => s.name),
-      tuanTriet: [p.hasTuan ? 'Tuần' : '', p.hasTriet ? 'Triệt' : ''].filter(Boolean),
-    });
-
     const formatPhiHoa = (links: typeof tuviTiming.luuNhatPhiHoa) =>
       links.map(
         (l) =>
@@ -127,13 +120,17 @@ export const TimingPanel: React.FC<TimingPanelProps> = ({
         hoTen: tuviInput.name,
         gioiTinh: tuviInput.gender,
         ngaySinhDuongLich: `${tuviInput.day}/${tuviInput.month}/${tuviInput.year}`,
-        ngaySinhAmLich: `${tuviChart.lunar.day}/${tuviChart.lunar.month}/${tuviChart.lunar.year}`,
+        ngaySinhAmLich: `${tuviChart.lunar.day}/${tuviChart.lunar.month}/${tuviChart.lunar.year}${tuviChart.lunar.leap ? ' (Nhuận)' : ''}`,
         tietKhiSinh: baziChart.solarTerm,
         amDuong: tuviChart.amDuong,
         banMenh: tuviChart.banMenh.name,
         cuc: tuviChart.cuc.name,
         cachCucNamPhai: tuviChart.cachCuc.map((c) => c.name),
-        tuTruGoc: baziChart.pillars.map((p) => `${p.title}: ${p.canChi.label} (${p.canTenGod})`),
+        tuTruGoc: baziChart.pillars.map((p) => `${p.title}: ${p.canChi.label} (${p.canTenGod}${p.isKhongVong ? ', Không Vong' : ''})`),
+        khongVongBanMenh: baziChart.khongVong,
+        thanSatBanMenh: baziChart.thanSat.map((t) => `${t.name} tại ${t.pillars.join(', ')}`),
+        dieuHau: baziChart.dieuHau,
+        cachCucBatTu: baziChart.structure,
         hinhXungHopHaiBanMenh: baziChart.natalRelations.map((r) => `${r.type}: ${r.label}`),
         nhatChu: `${baziChart.dayMaster.can} (${baziChart.dayMaster.yinYang} ${ELEMENTS[baziChart.dayMaster.element].name}) — ${baziChart.strength.level} (${baziChart.strength.supportRatio}%)`,
         dungThan: baziChart.dungThan.dung.map((e) => ELEMENTS[e].name),
@@ -141,7 +138,7 @@ export const TimingPanel: React.FC<TimingPanelProps> = ({
       },
       ngayTraCuu: {
         duongLich: tuviTiming.targetDateStr,
-        amLich: `${tuviTiming.targetLunar.day}/${tuviTiming.targetLunar.month}/${tuviTiming.targetLunar.year}`,
+        amLich: `${tuviTiming.targetLunar.day}/${tuviTiming.targetLunar.month}/${tuviTiming.targetLunar.year}${tuviTiming.targetLunar.leap ? ' (Nhuận)' : ''}`,
         tietKhi: baziTiming.solarTerm,
         canChiNgay: baziTiming.luuNhat.canChi.label,
         laQuaKhuHayTuongLai:
@@ -154,20 +151,28 @@ export const TimingPanel: React.FC<TimingPanelProps> = ({
       tuVi5Tang: {
         tuoiAm: tuviTiming.age,
         daiVan: {
-          ...formatPalaceDetail(tuviTiming.daiVanPalace),
+          cung: `${tuviTiming.daiVanPalace.palaceName} (${tuviTiming.daiVanPalace.can} ${tuviTiming.daiVanPalace.chi})`,
           khoangTuoi: `${tuviTiming.daiVanPalace.daiVan}-${tuviTiming.daiVanPalace.daiVan + 9} tuổi`,
           phiTuHoa: formatPhiHoa(tuviTiming.daiVanPhiHoa),
         },
         luuNien: {
-          ...formatPalaceDetail(tuviTiming.luuNienPalace),
           namCanChi: tuviTiming.targetYearCanChi.label,
+          cungChucChongTang: tuviTiming.luuNienLayeredRole,
+          tamPhuongTuChinh: tuviTiming.luuNienTamPhuong,
           phiTuHoa: formatPhiHoa(tuviTiming.luuNienPhiHoa),
         },
-        luuNguyet: formatPalaceDetail(tuviTiming.luuNguyetPalace),
+        luuNguyet: {
+          thangCanChi: tuviTiming.targetMonthCanChi.label,
+          cungChucChongTang: tuviTiming.luuNguyetLayeredRole,
+          phiTuHoa: formatPhiHoa(tuviTiming.luuNguyetPhiHoa),
+        },
         luuNhat: {
-          ...formatPalaceDetail(tuviTiming.luuNhatPalace),
+          ngayCanChi: tuviTiming.targetDayCanChi.label,
+          cungChucChongTang: tuviTiming.luuNhatLayeredRole,
+          tamPhuongTuChinh: tuviTiming.luuNhatTamPhuong,
           phiTuHoa: formatPhiHoa(tuviTiming.luuNhatPhiHoa),
         },
+        chongLocChongKy: tuviTiming.convergences,
         diemKichHoat: tuviTiming.activations,
         trangThaiSoBo: tuviTiming.tone,
       },
@@ -177,7 +182,11 @@ export const TimingPanel: React.FC<TimingPanelProps> = ({
         luuNguyet: `${baziTiming.luuNguyet.canChi.label} (${baziTiming.luuNguyet.tenGod})`,
         luuNhat: `${baziTiming.luuNhat.canChi.label} (${baziTiming.luuNhat.tenGod})`,
         vaiTroNguHanhLuuNhat: { can: baziTiming.canRole, chi: baziTiming.chiRole },
-        tuongTacXungHopHinhHai: baziTiming.interactions.map((i) => `${i.type}: ${i.label}`),
+        tuongTacLuuNien: baziTiming.luuNienInteractions.map((i) => `[${i.type}] ${i.label}`),
+        tuongTacLuuNguyet: baziTiming.luuNguyetInteractions.map((i) => `[${i.type}] ${i.label}`),
+        tuongTacLuuNhat: baziTiming.interactions.map((i) => `[${i.type}] ${i.label}`),
+        thanSatLuuNhat: baziTiming.luuNhatThanSat,
+        khongVongKichHoat: baziTiming.khongVongHits,
         trangThaiSoBo: baziTiming.tone,
       },
       doiChieuCheo: consensus.label,
@@ -186,12 +195,11 @@ export const TimingPanel: React.FC<TimingPanelProps> = ({
 
   return (
     <section aria-label="Tra cứu ứng kỳ 5 tầng quá khứ và tương lai">
-
       <div className="panel-card">
         <div className="section-header">
           <h2>
-            <Layers size={18} style={{ verticalAlign: '-3px', marginRight: 6, color: 'var(--accent-vermilion)' }} />
-            Tra Cứu Ứng Kỳ 5 Tầng (Quá Khứ &amp; Tương Lai)
+            <Layers size={18} style={{ color: 'var(--accent-vermilion)' }} />
+            Tra Cứu Ứng Kỳ 5 Tầng
           </h2>
           <span className="section-meta">
             Đương số: <strong>{tuviInput.name}</strong> ({tuviInput.day}/{tuviInput.month}/{tuviInput.year})
@@ -200,7 +208,7 @@ export const TimingPanel: React.FC<TimingPanelProps> = ({
 
         <div className="timing-date-bar">
           <div className="field" style={{ maxWidth: 220 }}>
-            <label htmlFor="timing-date-input">Chọn ngày Dương lịch cần đối chiếu</label>
+            <label htmlFor="timing-date-input">Chọn ngày Dương lịch</label>
             <input
               id="timing-date-input"
               type="date"
@@ -230,7 +238,7 @@ export const TimingPanel: React.FC<TimingPanelProps> = ({
           </div>
         </div>
 
-        <div className="week-scan-strip" aria-label="Quét nhanh 7 ngày quanh ngày đã chọn">
+        <div className="week-scan-strip" aria-label="Quét nhanh 7 ngày">
           {sevenDayScan.map((d) => (
             <button
               key={d.iso}
@@ -260,19 +268,18 @@ export const TimingPanel: React.FC<TimingPanelProps> = ({
           <span className={`tag ${consensus.tagClass}`}>{consensus.label}</span>
         </div>
         <p style={{ margin: 0, fontSize: '0.9rem' }}>
-          Âm lịch: <strong>{tuviTiming.targetLunar.day}/{tuviTiming.targetLunar.month}/{tuviTiming.targetLunar.year}</strong> · Tiết
+          Âm lịch: <strong>{tuviTiming.targetLunar.day}/{tuviTiming.targetLunar.month}/{tuviTiming.targetLunar.year}{tuviTiming.targetLunar.leap ? ' (Nhuận)' : ''}</strong> · Tiết
           khí: <strong>{baziTiming.solarTerm}</strong> · Tuổi âm: <strong>{tuviTiming.age} tuổi</strong>.
           <br />
           {consensus.desc}
         </p>
       </div>
 
-      <div className="analysis-grid" style={{ marginTop: '1.25rem' }}>
-
+      <div className="analysis-grid" style={{ marginTop: '1.15rem' }}>
         <div className="panel-card" style={{ marginTop: 0 }}>
           <div className="section-header">
             <h2>
-              <Compass size={17} style={{ verticalAlign: '-3px', marginRight: 6, color: 'var(--accent-vermilion)' }} />
+              <Compass size={17} style={{ color: 'var(--accent-vermilion)' }} />
               Tử Vi 5 Tầng (Nam–Bắc Phái)
             </h2>
             <span
@@ -295,47 +302,71 @@ export const TimingPanel: React.FC<TimingPanelProps> = ({
                 {tuviTiming.daiVanPalace.palaceName} ({tuviTiming.daiVanPalace.can} {tuviTiming.daiVanPalace.chi})
               </strong>
               <span className="section-meta">
-                {tuviTiming.daiVanPalace.daiVan}–{tuviTiming.daiVanPalace.daiVan + 9} tuổi
+                {tuviTiming.daiVanPalace.daiVan}–{tuviTiming.daiVanPalace.daiVan + 9}t
               </span>
             </div>
             <div className="layer-row">
               <span className="layer-badge">Lưu Niên</span>
               <strong>
-                {tuviTiming.luuNienPalace.palaceName} ({tuviTiming.targetYearCanChi.label})
+                {tuviTiming.luuNienLayeredRole.banMenh} BM / {tuviTiming.luuNienLayeredRole.daiVan} ĐV
               </strong>
-              <span className="section-meta">Tại {tuviTiming.luuNienPalace.chi}</span>
+              <span className="section-meta">{tuviTiming.targetYearCanChi.label}</span>
             </div>
             <div className="layer-row">
               <span className="layer-badge">Lưu Nguyệt</span>
               <strong>
-                {tuviTiming.luuNguyetPalace.palaceName} ({tuviTiming.luuNguyetPalace.can} {tuviTiming.luuNguyetPalace.chi})
+                {tuviTiming.luuNguyetLayeredRole.banMenh} BM / {tuviTiming.luuNguyetLayeredRole.luuNien} LN
               </strong>
-              <span className="section-meta">Tháng {tuviTiming.targetLunar.month} ÂL (Đẩu Quân)</span>
+              <span className="section-meta">{tuviTiming.targetMonthCanChi.label}</span>
             </div>
             <div className="layer-row is-active">
               <span className="layer-badge">Lưu Nhật</span>
               <strong>
-                {tuviTiming.luuNhatPalace.palaceName} ({tuviTiming.luuNhatPalace.can} {tuviTiming.luuNhatPalace.chi})
+                {tuviTiming.luuNhatLayeredRole.banMenh} BM · {tuviTiming.luuNhatLayeredRole.daiVan} ĐV ·{' '}
+                {tuviTiming.luuNhatLayeredRole.luuNien} LN
               </strong>
-              <span className="section-meta">Ngày {tuviTiming.targetLunar.day} ÂL</span>
+              <span className="section-meta">{tuviTiming.luuNhatPalace.can} {tuviTiming.luuNhatPalace.chi}</span>
             </div>
           </div>
 
           <div style={{ marginTop: '0.85rem' }}>
-            <div style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--ink-secondary)', marginBottom: 6 }}>
-              PHI TỨ HÓA LƯU NHẬT ({tuviTiming.targetDayCanChi.can}):
+            <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--ink-secondary)', marginBottom: 5 }}>
+              PHI TỨ HÓA LƯU NGUYỆT ({tuviTiming.targetMonthCanChi.can}) &amp; LƯU NHẬT ({tuviTiming.targetDayCanChi.can}):
             </div>
             <div className="phihoa-grid">
               {tuviTiming.luuNhatPhiHoa.map((link) => (
-                <div key={link.hoaType} className="phihoa-pill">
+                <div key={`d-${link.hoaType}`} className="phihoa-pill">
                   <strong style={{ color: link.hoaType === 'Kỵ' ? 'var(--accent-vermilion)' : 'var(--el-moc)' }}>
-                    Hóa {link.hoaType}
+                    Ngày {link.hoaType}
+                  </strong>{' '}
+                  {link.starName} → <strong>{link.toPalaceName}</strong> ({link.toChi})
+                </div>
+              ))}
+            </div>
+            <div className="phihoa-grid" style={{ marginTop: '0.4rem' }}>
+              {tuviTiming.luuNguyetPhiHoa.map((link) => (
+                <div key={`m-${link.hoaType}`} className="phihoa-pill" style={{ opacity: 0.9 }}>
+                  <strong style={{ color: link.hoaType === 'Kỵ' ? 'var(--accent-vermilion)' : 'var(--el-thuy)' }}>
+                    Tháng {link.hoaType}
                   </strong>{' '}
                   {link.starName} → <strong>{link.toPalaceName}</strong> ({link.toChi})
                 </div>
               ))}
             </div>
           </div>
+
+          {tuviTiming.convergences.length > 0 && (
+            <div style={{ marginTop: '0.8rem' }}>
+              <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--accent-vermilion)', marginBottom: 4 }}>
+                HỘI TỤ CHỒNG LỘC / CHỒNG KỴ ĐA TẦNG:
+              </div>
+              <ul className="signal-list" style={{ marginTop: 0 }}>
+                {tuviTiming.convergences.map((c, idx) => (
+                  <li key={idx}>{c}</li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           <ul className="signal-list">
             {tuviTiming.activations.map((act, i) => (
@@ -347,7 +378,7 @@ export const TimingPanel: React.FC<TimingPanelProps> = ({
         <div className="panel-card" style={{ marginTop: 0 }}>
           <div className="section-header">
             <h2>
-              <Flame size={17} style={{ verticalAlign: '-3px', marginRight: 6, color: 'var(--accent-vermilion)' }} />
+              <Flame size={17} style={{ color: 'var(--accent-vermilion)' }} />
               Bát Tự 5 Tầng (Tử Bình)
             </h2>
             <span
@@ -386,43 +417,74 @@ export const TimingPanel: React.FC<TimingPanelProps> = ({
             </div>
           </div>
 
-          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.85rem' }}>
+          <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', marginTop: '0.8rem' }}>
             <span className={`tag ${baziTiming.canRole === 'Dụng/Hỷ Thần' ? 'tag-moc' : baziTiming.canRole === 'Kỵ Thần' ? 'tag-vermilion' : ''}`}>
               Can {baziTiming.luuNhat.canChi.can} ({ELEMENTS[baziTiming.luuNhat.canChi.canElement].name}): {baziTiming.canRole}
             </span>
             <span className={`tag ${baziTiming.chiRole === 'Dụng/Hỷ Thần' ? 'tag-moc' : baziTiming.chiRole === 'Kỵ Thần' ? 'tag-vermilion' : ''}`}>
               Chi {baziTiming.luuNhat.canChi.chi} ({ELEMENTS[baziTiming.luuNhat.canChi.chiElement].name}): {baziTiming.chiRole}
             </span>
+            <span className="tag tag-ochre">{baziChart.dieuHau.season}</span>
           </div>
 
+          {(baziTiming.luuNhatThanSat.length > 0 || baziTiming.khongVongHits.length > 0) && (
+            <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginTop: '0.6rem' }}>
+              {baziTiming.luuNhatThanSat.map((ts, i) => (
+                <span key={`ts-${i}`} className="tag tag-thuy">
+                  {ts.split(' (')[0]}
+                </span>
+              ))}
+              {baziTiming.khongVongHits.map((kv, i) => (
+                <span key={`kv-${i}`} className="tag tag-vermilion">
+                  {kv.split(' (')[0]}
+                </span>
+              ))}
+            </div>
+          )}
+
           <div style={{ marginTop: '0.85rem' }}>
-            <div style={{ fontSize: '0.76rem', fontWeight: 600, color: 'var(--ink-secondary)', marginBottom: 6 }}>
-              TƯƠNG TÁC HÌNH – XUNG – HỢP – HẠI CỦA LƯU NHẬT:
+            <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--ink-secondary)', marginBottom: 5 }}>
+              TƯƠNG TÁC LƯU NHẬT ({baziTiming.interactions.length}):
             </div>
             {baziTiming.interactions.length === 0 ? (
               <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--ink-muted)' }}>
-                Không có tương tác Xung/Hình/Hại/Hợp mạnh với Bản Mệnh, Đại Vận hay Lưu Niên — nhịp ngày tương đối êm.
+                Không có Xung/Hình/Hại/Hợp mạnh ở tầng ngày — nhịp ngày tương đối êm.
               </p>
             ) : (
-              <ul className="signal-list">
+              <ul className="signal-list" style={{ marginTop: 0 }}>
                 {baziTiming.interactions.map((it, i) => (
                   <li key={i}>
                     <strong style={{ color: it.tendency === 'Hợp' ? 'var(--el-moc)' : 'var(--accent-vermilion)' }}>
                       [{it.type}]
                     </strong>{' '}
-                    {it.label} — {it.detail}
+                    {it.label}
                   </li>
                 ))}
               </ul>
             )}
           </div>
+
+          {baziTiming.luuNienInteractions.length > 0 && (
+            <div style={{ marginTop: '0.75rem' }}>
+              <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--ink-secondary)', marginBottom: 4 }}>
+                BỐI CẢNH TƯƠNG TÁC LƯU NIÊN ({baziTiming.luuNien.canChi.label}):
+              </div>
+              <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                {baziTiming.luuNienInteractions.slice(0, 6).map((it, i) => (
+                  <span key={i} className={`tag ${it.tendency === 'Hợp' ? 'tag-moc' : 'tag-vermilion'}`}>
+                    {it.type}: {it.label.split(' (')[0]}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
       <AiAnalysisBox
         mode="timing"
-        title="Luận Giải Ứng Kỳ Sâu Với Gemini AI"
-        placeholder="VD: Ngày này tôi dự định ký hợp đồng / hoặc: Ngày này trong quá khứ tôi bị trục trặc công việc, hãy đối chiếu..."
+        title="Luận Giải Ứng Kỳ Sâu"
+        placeholder="Nhập sự kiện quá khứ cần đối chiếu hoặc kế hoạch tương lai..."
         chartData={aiPayload}
         aiSettings={aiSettings}
         onOpenSettings={onOpenSettings}
@@ -430,4 +492,3 @@ export const TimingPanel: React.FC<TimingPanelProps> = ({
     </section>
   );
 };
-

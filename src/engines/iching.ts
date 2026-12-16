@@ -1,4 +1,18 @@
-import { convertSolar2Lunar, getYearCanChi, hourToChiIndex, type ElementKey } from './lunar';
+import {
+  CHI,
+  CHI_ELEMENT,
+  ELEMENTS,
+  convertSolar2Lunar,
+  getBaziSolarYearMonth,
+  getDayCanChi,
+  getElementRelation,
+  getMonthCanChi,
+  getYearCanChi,
+  hourToChiIndex,
+  jdFromDate,
+  type CanChi,
+  type ElementKey,
+} from './lunar';
 
 export interface Trigram {
   id: number;
@@ -27,6 +41,48 @@ export interface Hexagram {
 
 export type LineValue = 6 | 7 | 8 | 9;
 
+export type LucThan = 'Phụ Mẫu' | 'Huynh Đệ' | 'Tử Tôn' | 'Thê Tài' | 'Quan Quỷ';
+
+export interface PhucThanInfo {
+  lucThan: LucThan;
+  chi: string;
+  element: ElementKey;
+}
+
+export interface LucHaoLine {
+  position: number;
+  raw: LineValue;
+  isYang: boolean;
+  isMoving: boolean;
+  lucThu: string;
+  lucThan: LucThan;
+  chiIndex: number;
+  chi: string;
+  element: ElementKey;
+  isThe: boolean;
+  isUng: boolean;
+  isKhongVong: boolean;
+  isNguyetPha: boolean;
+  isNhatXung: boolean;
+  phucThan: PhucThanInfo | null;
+  changedChi: string | null;
+  changedElement: ElementKey | null;
+  changedLucThan: LucThan | null;
+  movingTransform: string | null;
+}
+
+export interface LucHaoChart {
+  palaceName: string;
+  palaceElement: ElementKey;
+  rankName: string;
+  thePos: number;
+  ungPos: number;
+  nguyetKien: CanChi;
+  nhatThan: CanChi;
+  tuanKhong: [string, string];
+  lines: LucHaoLine[];
+}
+
 export interface DivinationResult {
   question: string;
   method: 'coins' | 'manual' | 'time';
@@ -36,6 +92,7 @@ export interface DivinationResult {
   primary: Hexagram;
   nuclear: Hexagram;
   changed: Hexagram | null;
+  lucHao: LucHaoChart;
   readingSummary: string;
 }
 
@@ -435,10 +492,209 @@ export function castByTime(date: Date = new Date()): LineValue[] {
   }) as LineValue[];
 }
 
+const NAP_GIAP_BRANCHES: Record<string, { inner: [number, number, number]; outer: [number, number, number] }> = {
+  '111': { inner: [0, 2, 4], outer: [6, 8, 10] },
+  '100': { inner: [0, 2, 4], outer: [6, 8, 10] },
+  '010': { inner: [2, 4, 6], outer: [8, 10, 0] },
+  '001': { inner: [4, 6, 8], outer: [10, 0, 2] },
+  '000': { inner: [7, 5, 3], outer: [1, 11, 9] },
+  '011': { inner: [1, 11, 9], outer: [7, 5, 3] },
+  '101': { inner: [3, 1, 11], outer: [9, 7, 5] },
+  '110': { inner: [5, 3, 1], outer: [11, 9, 7] },
+};
+
+const PALACE_MASKS: { mask: string; rankName: string; thePos: number; ungPos: number }[] = [
+  { mask: '000000', rankName: 'Bản Cung (Bát Thuần)', thePos: 6, ungPos: 3 },
+  { mask: '100000', rankName: 'Nhất Thế', thePos: 1, ungPos: 4 },
+  { mask: '110000', rankName: 'Nhị Thế', thePos: 2, ungPos: 5 },
+  { mask: '111000', rankName: 'Tam Thế', thePos: 3, ungPos: 6 },
+  { mask: '111100', rankName: 'Tứ Thế', thePos: 4, ungPos: 1 },
+  { mask: '111110', rankName: 'Ngũ Thế', thePos: 5, ungPos: 2 },
+  { mask: '111010', rankName: 'Du Hồn', thePos: 4, ungPos: 1 },
+  { mask: '000010', rankName: 'Quy Hồn', thePos: 3, ungPos: 6 },
+];
+
+interface PalaceLookupEntry {
+  palaceTrigram: Trigram;
+  rankName: string;
+  thePos: number;
+  ungPos: number;
+}
+
+const PALACE_BY_BITS: Record<string, PalaceLookupEntry> = (() => {
+  const map: Record<string, PalaceLookupEntry> = {};
+  for (const trig of TRIGRAMS) {
+    const pureBits = trig.bits + trig.bits;
+    for (const pm of PALACE_MASKS) {
+      const hexBits = pureBits
+        .split('')
+        .map((b, i) => (pm.mask[i] === '1' ? (b === '1' ? '0' : '1') : b))
+        .join('');
+      map[hexBits] = {
+        palaceTrigram: trig,
+        rankName: pm.rankName,
+        thePos: pm.thePos,
+        ungPos: pm.ungPos,
+      };
+    }
+  }
+  return map;
+})();
+
+const LUC_THU_CYCLE = ['Thanh Long', 'Chu Tước', 'Câu Trần', 'Đằng Xà', 'Bạch Hổ', 'Huyền Vũ'] as const;
+const LUC_THU_START_BY_CAN = [0, 0, 1, 1, 2, 3, 4, 4, 5, 5];
+
+const TIEN_THAN_PAIRS: [number, number][] = [
+  [11, 0], [2, 3], [5, 6], [8, 9], [1, 4], [4, 7], [7, 10], [10, 1],
+];
+
+const THOAI_THAN_PAIRS: [number, number][] = [
+  [0, 11], [3, 2], [6, 5], [9, 8], [4, 1], [7, 4], [10, 7], [1, 10],
+];
+
+function getLucThan(palaceEl: ElementKey, lineEl: ElementKey): LucThan {
+  const rel = getElementRelation(palaceEl, lineEl);
+  if (rel === 'binhHoa') return 'Huynh Đệ';
+  if (rel === 'sinh') return 'Tử Tôn';
+  if (rel === 'duocSinh') return 'Phụ Mẫu';
+  if (rel === 'khac') return 'Thê Tài';
+  return 'Quan Quỷ';
+}
+
+function getHexBranches(bits: string): number[] {
+  const lowerBits = bits.slice(0, 3);
+  const upperBits = bits.slice(3, 6);
+  return [...NAP_GIAP_BRANCHES[lowerBits].inner, ...NAP_GIAP_BRANCHES[upperBits].outer];
+}
+
+const LUC_HOP_BRANCH_PAIRS: [number, number][] = [
+  [0, 1], [2, 11], [3, 10], [4, 9], [5, 8], [6, 7],
+];
+
+function getMovingTransform(fromChi: number, toChi: number): string {
+  if (fromChi === toChi) return 'Hóa Phục Ngâm';
+  if (TIEN_THAN_PAIRS.some(([a, b]) => a === fromChi && b === toChi)) return 'Hóa Tiến Thần';
+  if (THOAI_THAN_PAIRS.some(([a, b]) => a === fromChi && b === toChi)) return 'Hóa Thoái Thần';
+  const fromEl = CHI_ELEMENT[fromChi];
+  const toEl = CHI_ELEMENT[toChi];
+  const rel = getElementRelation(toEl, fromEl);
+  const isClash = Math.abs(fromChi - toChi) === 6;
+  const isHop = LUC_HOP_BRANCH_PAIRS.some(([a, b]) => (a === fromChi && b === toChi) || (a === toChi && b === fromChi));
+  if (isClash && rel === 'khac') return 'Hồi Đầu Khắc · Phản Ngâm';
+  if (isClash) return 'Hóa Phản Ngâm (Xung)';
+  if (rel === 'sinh') return isHop ? 'Hồi Đầu Sinh · Hóa Hợp' : 'Hồi Đầu Sinh';
+  if (rel === 'khac') return isHop ? 'Hồi Đầu Khắc · Hóa Hợp' : 'Hồi Đầu Khắc';
+  if (isHop) return 'Hóa Hợp';
+  if (rel === 'binhHoa') return 'Hóa Tỷ Hòa';
+  if (rel === 'duocSinh') return 'Hóa Tiết Khí';
+  return 'Động Khắc Biến';
+}
+
+function buildLucHaoChart(
+  lines: LineValue[],
+  primaryBits: string,
+  changedBits: string,
+  hasMoving: boolean,
+  castDate: Date
+): LucHaoChart {
+  const palaceEntry = PALACE_BY_BITS[primaryBits] ?? {
+    palaceTrigram: TRIGRAMS[0],
+    rankName: 'Bản Cung',
+    thePos: 6,
+    ungPos: 3,
+  };
+  const palaceEl = palaceEntry.palaceTrigram.element;
+  const primaryBranches = getHexBranches(primaryBits);
+  const changedBranches = hasMoving ? getHexBranches(changedBits) : [];
+
+  const solarInfo = getBaziSolarYearMonth(
+    castDate.getDate(),
+    castDate.getMonth() + 1,
+    castDate.getFullYear(),
+    castDate.getHours(),
+    castDate.getMinutes(),
+    7
+  );
+  const jdDay = jdFromDate(castDate.getDate(), castDate.getMonth() + 1, castDate.getFullYear());
+  const yCC = getYearCanChi(solarInfo.baziYear);
+  const nguyetKien = getMonthCanChi(yCC.canIndex, solarInfo.monthOrderFromDan);
+  const nhatThan = getDayCanChi(castDate.getHours() >= 23 ? jdDay + 1 : jdDay);
+
+  const kv1 = ((nhatThan.chiIndex - nhatThan.canIndex + 10) % 12 + 12) % 12;
+  const kv2 = (kv1 + 1) % 12;
+  const kvSet = new Set([kv1, kv2]);
+
+  const lucThuStart = LUC_THU_START_BY_CAN[nhatThan.canIndex];
+
+  const primaryLucThans: LucThan[] = primaryBranches.map((chiIdx) =>
+    getLucThan(palaceEl, CHI_ELEMENT[chiIdx])
+  );
+  const presentSet = new Set<LucThan>(primaryLucThans);
+  const purePalaceBranches = getHexBranches(palaceEntry.palaceTrigram.bits + palaceEntry.palaceTrigram.bits);
+
+  const lucHaoLines: LucHaoLine[] = lines.map((raw, idx) => {
+    const pos = idx + 1;
+    const isYang = raw === 7 || raw === 9;
+    const isMoving = raw === 6 || raw === 9;
+    const chiIndex = primaryBranches[idx];
+    const element = CHI_ELEMENT[chiIndex];
+    const lucThan = primaryLucThans[idx];
+    const lucThu = LUC_THU_CYCLE[(lucThuStart + idx) % 6];
+
+    const pureChi = purePalaceBranches[idx];
+    const pureEl = CHI_ELEMENT[pureChi];
+    const pureLt = getLucThan(palaceEl, pureEl);
+    const phucThan: PhucThanInfo | null = !presentSet.has(pureLt)
+      ? { lucThan: pureLt, chi: CHI[pureChi], element: pureEl }
+      : null;
+
+    const chChiIdx = isMoving ? changedBranches[idx] : null;
+    const changedChi = chChiIdx !== null ? CHI[chChiIdx] : null;
+    const changedElement = chChiIdx !== null ? CHI_ELEMENT[chChiIdx] : null;
+    const changedLucThan = changedElement !== null ? getLucThan(palaceEl, changedElement) : null;
+    const movingTransform = chChiIdx !== null ? getMovingTransform(chiIndex, chChiIdx) : null;
+
+    return {
+      position: pos,
+      raw,
+      isYang,
+      isMoving,
+      lucThu,
+      lucThan,
+      chiIndex,
+      chi: CHI[chiIndex],
+      element,
+      isThe: pos === palaceEntry.thePos,
+      isUng: pos === palaceEntry.ungPos,
+      isKhongVong: kvSet.has(chiIndex),
+      isNguyetPha: Math.abs(chiIndex - nguyetKien.chiIndex) === 6,
+      isNhatXung: Math.abs(chiIndex - nhatThan.chiIndex) === 6,
+      phucThan,
+      changedChi,
+      changedElement,
+      changedLucThan,
+      movingTransform,
+    };
+  });
+
+  return {
+    palaceName: `${palaceEntry.palaceTrigram.name} Cung (${ELEMENTS[palaceEl].name})`,
+    palaceElement: palaceEl,
+    rankName: palaceEntry.rankName,
+    thePos: palaceEntry.thePos,
+    ungPos: palaceEntry.ungPos,
+    nguyetKien,
+    nhatThan,
+    tuanKhong: [CHI[kv1], CHI[kv2]],
+    lines: lucHaoLines,
+  };
+}
+
 export function analyzeDivination(
   lines: LineValue[],
   question: string,
-  method: DivinationResult['method']
+  method: DivinationResult['method'],
+  castDate: Date = new Date()
 ): DivinationResult {
   const primaryBits = lines.map((v) => (v === 7 || v === 9 ? '1' : '0')).join('');
   const primary = getHexagramByBits(primaryBits);
@@ -462,25 +718,28 @@ export function analyzeDivination(
     .join('');
 
   const changed = movingLines.length > 0 ? getHexagramByBits(changedBits) : null;
+  const lucHao = buildLucHaoChart(lines, primaryBits, changedBits, movingLines.length > 0, castDate);
 
   let readingSummary: string;
   if (movingLines.length === 0) {
-    readingSummary = `Quẻ tĩnh (không có hào động) — cục diện tương đối ổn định. Lấy quẻ Chủ "${primary.name}" làm trọng tâm luận đoán và tham khảo thêm quẻ Hổ "${nuclear.name}" để thấy diễn biến ngầm bên trong.`;
+    readingSummary = `Quẻ tĩnh thuộc ${lucHao.palaceName} (${lucHao.rankName}, Thế Hào ${lucHao.thePos} · Ứng Hào ${lucHao.ungPos}). Lấy Quẻ Chủ "${primary.name}" và Thế–Ứng làm trọng tâm, tham khảo Quẻ Hổ "${nuclear.name}" để thấy diễn biến ngầm.`;
   } else if (movingLines.length === 1) {
-    readingSummary = `Động tại Hào ${movingLines[0]} — sự việc đang chuyển biến rõ nét từ quẻ Chủ "${primary.name}" sang quẻ Biến "${changed!.name}". Giai đoạn giữa chịu ảnh hưởng của quẻ Hổ "${nuclear.name}".`;
+    const ml = lucHao.lines[movingLines[0] - 1];
+    readingSummary = `Động tại Hào ${movingLines[0]} (${ml.lucThan} ${ml.chi} · ${ml.movingTransform}) — cục diện chuyển từ "${primary.name}" sang "${changed!.name}" qua trung gian Quẻ Hổ "${nuclear.name}".`;
   } else {
-    readingSummary = `Có ${movingLines.length} hào động (Hào ${movingLines.join(', ')}) — tình thế đang biến chuyển mạnh. Quẻ Chủ "${primary.name}" phản ánh hiện trạng, quẻ Hổ "${nuclear.name}" cho thấy quá trình chuyển tiếp, và quẻ Biến "${changed!.name}" chỉ xu hướng kết cục.`;
+    readingSummary = `Có ${movingLines.length} hào động (Hào ${movingLines.join(', ')}) thuộc ${lucHao.palaceName} — tình thế biến chuyển mạnh từ "${primary.name}" sang "${changed!.name}".`;
   }
 
   return {
     question: question.trim() || 'Hỏi vận trình tổng quan hiện tại',
     method,
-    timestamp: new Date().toLocaleString('vi-VN'),
+    timestamp: castDate.toLocaleString('vi-VN'),
     lines,
     movingLines,
     primary,
     nuclear,
     changed,
+    lucHao,
     readingSummary,
   };
 }

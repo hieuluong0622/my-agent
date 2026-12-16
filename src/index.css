@@ -2507,3 +2507,117 @@ html,
   display: block;
   margin: 0 auto;
 }
+
+.luchao-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.luchao-table {
+  width: 100%;
+  min-width: 600px;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.luchao-table th {
+  text-align: left;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--ink-secondary);
+  padding: 0.5rem 0.6rem;
+  border-bottom: 1.5px solid var(--border-strong);
+  background: var(--bg-surface-alt);
+}
+
+.luchao-table td {
+  padding: 0.52rem 0.6rem;
+  border-bottom: 1px solid var(--border-hairline);
+  vertical-align: middle;
+}
+
+.luchao-table tr.is-moving-row {
+  background: rgba(168, 50, 38, 0.05);
+}
+
+.lh-lucthu {
+  font-weight: 600;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+
+.lh-phucthan {
+  font-size: 0.77rem;
+  font-style: italic;
+  white-space: nowrap;
+}
+
+.lh-lucthan {
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.lh-badge {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.lh-badge.is-the {
+  background: var(--accent-vermilion);
+  color: #ffffff;
+}
+
+.lh-badge.is-ung {
+  background: var(--accent-ochre);
+  color: #ffffff;
+}
+
+.lh-badge.is-warn {
+  background: rgba(168, 50, 38, 0.12);
+  color: var(--accent-vermilion);
+}
+
+.lh-badge.is-info {
+  background: rgba(35, 87, 137, 0.12);
+  color: var(--el-thuy);
+}
+
+.lh-bar-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lh-mini-bar {
+  width: 54px;
+  height: 9px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.lh-mini-bar.is-moving .yang-bar,
+.lh-mini-bar.is-moving .yin-half {
+  background: var(--accent-vermilion);
+}
+
+.lh-move-sym {
+  font-weight: 700;
+  color: var(--accent-vermilion);
+  font-size: 0.8rem;
+  width: 14px;
+}
+
+.lh-transform {
+  display: inline-block;
+  margin-left: 6px;
+  font-size: 0.73rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}

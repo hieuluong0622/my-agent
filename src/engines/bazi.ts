@@ -45,6 +45,7 @@ export interface Pillar {
   canTenGod: string;
   hiddenStems: HiddenStem[];
   truongSinh: string;
+  isKhongVong: boolean;
 }
 
 export interface DaiVanPillar {
@@ -66,11 +67,48 @@ export interface ElementStat {
   color: string;
 }
 
+export type InteractionType =
+  | 'Thiên Khắc Địa Xung'
+  | 'Thiên Can Hợp'
+  | 'Thiên Can Xung'
+  | 'Tam Hội'
+  | 'Tam Hợp'
+  | 'Bán Tam Hợp'
+  | 'Lục Hợp'
+  | 'Lục Xung'
+  | 'Tam Hình'
+  | 'Tương Hình'
+  | 'Tự Hình'
+  | 'Tương Hại'
+  | 'Lục Phá';
+
 export interface PillarInteraction {
-  type: 'Thiên Can Hợp' | 'Lục Hợp' | 'Tam Hợp' | 'Lục Xung' | 'Tương Hình' | 'Tương Hại';
+  type: InteractionType;
   tendency: 'Hợp' | 'Xung/Hình/Hại';
+  severity: 'Cao' | 'Trung bình' | 'Nhẹ';
   label: string;
   detail: string;
+}
+
+export interface DieuHauInfo {
+  season: string;
+  climate: string;
+  priorityElement: ElementKey | null;
+  note: string;
+}
+
+export interface StructureInfo {
+  type: 'Chính Cách' | 'Tòng Cách (Tiềm năng)' | 'Chuyên Vượng (Tiềm năng)';
+  name: string;
+  hasRoot: boolean;
+  note: string;
+}
+
+export interface ThanSatItem {
+  name: string;
+  chi: string;
+  pillars: string[];
+  meaning: string;
 }
 
 export interface BaziChart {
@@ -88,6 +126,11 @@ export interface BaziChart {
   };
   elementStats: ElementStat[];
   natalRelations: PillarInteraction[];
+  khongVong: [string, string];
+  khongVongChiIndices: [number, number];
+  thanSat: ThanSatItem[];
+  dieuHau: DieuHauInfo;
+  structure: StructureInfo;
   strength: {
     level: 'Thân Vượng' | 'Thân Nhược' | 'Trung Hòa';
     supportRatio: number;
@@ -114,7 +157,11 @@ export interface BaziTimingResult {
   luuNhat: { canChi: CanChi; tenGod: string };
   canRole: 'Dụng/Hỷ Thần' | 'Kỵ Thần' | 'Trung tính';
   chiRole: 'Dụng/Hỷ Thần' | 'Kỵ Thần' | 'Trung tính';
+  luuNienInteractions: PillarInteraction[];
+  luuNguyetInteractions: PillarInteraction[];
   interactions: PillarInteraction[];
+  luuNhatThanSat: string[];
+  khongVongHits: string[];
   score: number;
   tone: 'Thuận lợi' | 'Cân bằng' | 'Cẩn trọng';
   summary: string;
@@ -176,9 +223,21 @@ const TUONG_HAI_PAIRS: [number, number][] = [
   [0, 7], [1, 6], [2, 5], [3, 4], [8, 11], [9, 10],
 ];
 
-const TUONG_HINH_PAIRS: [number, number][] = [
-  [0, 3], [2, 5], [5, 8], [8, 2], [1, 10], [10, 7], [7, 1],
+const LUC_PHA_PAIRS: [number, number][] = [
+  [0, 9], [1, 4], [2, 11], [3, 6], [5, 8], [7, 10],
 ];
+
+const TUONG_HINH_PAIRS: [number, number, string][] = [
+  [0, 3, 'Tý–Mão vô lễ hình'],
+  [2, 5, 'Dần–Tỵ vô ân hình'],
+  [5, 8, 'Tỵ–Thân vô ân hình'],
+  [8, 2, 'Thân–Dần vô ân hình'],
+  [1, 10, 'Sửu–Tuất trì thế hình'],
+  [10, 7, 'Tuất–Mùi trì thế hình'],
+  [7, 1, 'Mùi–Sửu trì thế hình'],
+];
+
+const TU_HINH_BRANCHES = new Set([4, 6, 9, 11]);
 
 const TAM_HOP_GROUPS: [number, number, number, string][] = [
   [8, 0, 4, 'Thân–Tý–Thìn tam hợp Thủy'],
@@ -187,6 +246,63 @@ const TAM_HOP_GROUPS: [number, number, number, string][] = [
   [5, 9, 1, 'Tỵ–Dậu–Sửu tam hợp Kim'],
 ];
 
+const BAN_TAM_HOP_PAIRS: [number, number, string][] = [
+  [8, 0, 'Thân–Tý bán tam hợp Thủy'],
+  [0, 4, 'Tý–Thìn bán tam hợp Thủy'],
+  [2, 6, 'Dần–Ngọ bán tam hợp Hỏa'],
+  [6, 10, 'Ngọ–Tuất bán tam hợp Hỏa'],
+  [11, 3, 'Hợi–Mão bán tam hợp Mộc'],
+  [3, 7, 'Mão–Mùi bán tam hợp Mộc'],
+  [5, 9, 'Tỵ–Dậu bán tam hợp Kim'],
+  [9, 1, 'Dậu–Sửu bán tam hợp Kim'],
+];
+
+const TAM_HOI_GROUPS: [number, number, number, string][] = [
+  [2, 3, 4, 'Dần–Mão–Thìn tam hội Mộc (Đông)'],
+  [5, 6, 7, 'Tỵ–Ngọ–Mùi tam hội Hỏa (Nam)'],
+  [8, 9, 10, 'Thân–Dậu–Tuất tam hội Kim (Tây)'],
+  [11, 0, 1, 'Hợi–Tý–Sửu tam hội Thủy (Bắc)'],
+];
+
+const STEM_CLASH_PAIRS: [number, number][] = [
+  [0, 6], [1, 7], [2, 8], [3, 9],
+];
+
+const THIEN_AT_TABLE: Record<number, number[]> = {
+  0: [1, 7], 4: [1, 7], 6: [1, 7],
+  1: [0, 8], 5: [0, 8],
+  2: [11, 9], 3: [11, 9],
+  8: [3, 5], 9: [3, 5],
+  7: [2, 6],
+};
+
+const LOC_THAN_TABLE = [2, 3, 5, 6, 5, 6, 8, 9, 11, 0];
+const DUONG_NHAN_TABLE: Partial<Record<number, number>> = { 0: 3, 2: 6, 4: 6, 6: 9, 8: 0 };
+
+function mod12(n: number): number {
+  return ((n % 12) + 12) % 12;
+}
+
+function getKhongVong(canIndex: number, chiIndex: number): [number, number] {
+  const start = mod12(chiIndex - canIndex + 10);
+  return [start, mod12(start + 1)];
+}
+
+function getDichMa(chiIndex: number): number {
+  const map = [2, 11, 8, 5];
+  return map[chiIndex % 4];
+}
+
+function getDaoHoa(chiIndex: number): number {
+  const map = [9, 6, 3, 0];
+  return map[chiIndex % 4];
+}
+
+function getHoaCai(chiIndex: number): number {
+  const map = [4, 1, 10, 7];
+  return map[chiIndex % 4];
+}
+
 function checkPairInteraction(
   aLabel: string,
   a: CanChi,
@@ -194,22 +310,53 @@ function checkPairInteraction(
   b: CanChi
 ): PillarInteraction[] {
   const out: PillarInteraction[] = [];
+  const isStemClash = STEM_CLASH_PAIRS.some(
+    ([x, y]) => (a.canIndex === x && b.canIndex === y) || (a.canIndex === y && b.canIndex === x)
+  );
+  const isStemControl =
+    getElementRelation(a.canElement, b.canElement) === 'khac' ||
+    getElementRelation(b.canElement, a.canElement) === 'khac';
+  const isBranchClash = Math.abs(a.chiIndex - b.chiIndex) === 6;
+
+  if ((isStemClash || isStemControl) && isBranchClash) {
+    out.push({
+      type: 'Thiên Khắc Địa Xung',
+      tendency: 'Xung/Hình/Hại',
+      severity: 'Cao',
+      label: `${a.label} xung khắc ${b.label} (${aLabel} ↔ ${bLabel})`,
+      detail: 'Tổ hợp biến động mạnh nhất trong Tử Bình — dễ thay đổi đột ngột về môi trường, kế hoạch, quan hệ hoặc tài chính.',
+    });
+  } else {
+    if (isStemClash) {
+      out.push({
+        type: 'Thiên Can Xung',
+        tendency: 'Xung/Hình/Hại',
+        severity: 'Trung bình',
+        label: `${a.can}–${b.can} xung (${aLabel} & ${bLabel})`,
+        detail: 'Bất đồng bề nổi về quan điểm, mục tiêu hoặc cách triển khai công việc.',
+      });
+    }
+    if (isBranchClash) {
+      out.push({
+        type: 'Lục Xung',
+        tendency: 'Xung/Hình/Hại',
+        severity: 'Cao',
+        label: `${a.chi}–${b.chi} xung (${aLabel} & ${bLabel})`,
+        detail: 'Chủ sự biến động, di chuyển, thay đổi kế hoạch hoặc va chạm trực diện.',
+      });
+    }
+  }
+
   if (Math.abs(a.canIndex - b.canIndex) === 5) {
     out.push({
       type: 'Thiên Can Hợp',
       tendency: 'Hợp',
+      severity: 'Trung bình',
       label: `${a.can}–${b.can} hợp (${aLabel} & ${bLabel})`,
-      detail: 'Tăng tính gắn kết, hợp tác và hóa giải xung đột ở tầng Thiên Can.',
+      detail: 'Tăng tính gắn kết, hợp tác và hòa dịu mâu thuẫn ở tầng Thiên Can.',
     });
   }
-  if (Math.abs(a.chiIndex - b.chiIndex) === 6) {
-    out.push({
-      type: 'Lục Xung',
-      tendency: 'Xung/Hình/Hại',
-      label: `${a.chi}–${b.chi} xung (${aLabel} & ${bLabel})`,
-      detail: 'Chủ sự biến động, di chuyển, thay đổi kế hoạch hoặc va chạm quan điểm.',
-    });
-  }
+
   const lh = LUC_HOP_PAIRS.find(
     ([x, y]) => (a.chiIndex === x && b.chiIndex === y) || (a.chiIndex === y && b.chiIndex === x)
   );
@@ -217,10 +364,48 @@ function checkPairInteraction(
     out.push({
       type: 'Lục Hợp',
       tendency: 'Hợp',
+      severity: 'Trung bình',
       label: `${lh[2]} (${aLabel} & ${bLabel})`,
       detail: 'Tạo sự nâng đỡ, dễ đạt thỏa thuận và tìm được tiếng nói chung.',
     });
   }
+
+  const bth = BAN_TAM_HOP_PAIRS.find(
+    ([x, y]) => (a.chiIndex === x && b.chiIndex === y) || (a.chiIndex === y && b.chiIndex === x)
+  );
+  if (bth) {
+    out.push({
+      type: 'Bán Tam Hợp',
+      tendency: 'Hợp',
+      severity: 'Trung bình',
+      label: `${bth[2]} (${aLabel} & ${bLabel})`,
+      detail: 'Kết tụ mạnh dòng khí theo ngũ hành hợp cục, thúc đẩy xu thế rõ nét.',
+    });
+  }
+
+  if (a.chiIndex === b.chiIndex && TU_HINH_BRANCHES.has(a.chiIndex)) {
+    out.push({
+      type: 'Tự Hình',
+      tendency: 'Xung/Hình/Hại',
+      severity: 'Trung bình',
+      label: `${a.chi}–${b.chi} tự hình (${aLabel} & ${bLabel})`,
+      detail: 'Dễ tự gây áp lực cho bản thân, do dự, cầu toàn quá mức hoặc tự làm rối việc.',
+    });
+  } else {
+    const hinh = TUONG_HINH_PAIRS.find(
+      ([x, y]) => (a.chiIndex === x && b.chiIndex === y) || (a.chiIndex === y && b.chiIndex === x)
+    );
+    if (hinh) {
+      out.push({
+        type: 'Tương Hình',
+        tendency: 'Xung/Hình/Hại',
+        severity: 'Trung bình',
+        label: `${hinh[2]} (${aLabel} & ${bLabel})`,
+        detail: 'Gây áp lực nội tâm, dễ vướng thủ tục, điều khoản hoặc hiểu lầm về trách nhiệm.',
+      });
+    }
+  }
+
   const hai = TUONG_HAI_PAIRS.some(
     ([x, y]) => (a.chiIndex === x && b.chiIndex === y) || (a.chiIndex === y && b.chiIndex === x)
   );
@@ -228,22 +413,125 @@ function checkPairInteraction(
     out.push({
       type: 'Tương Hại',
       tendency: 'Xung/Hình/Hại',
+      severity: 'Nhẹ',
       label: `${a.chi}–${b.chi} hại (${aLabel} & ${bLabel})`,
       detail: 'Dễ phát sinh hiểu lầm ngầm, trục trặc nhỏ hoặc cảm xúc nhạy cảm.',
     });
   }
-  const hinh = TUONG_HINH_PAIRS.some(
+
+  const pha = LUC_PHA_PAIRS.some(
     ([x, y]) => (a.chiIndex === x && b.chiIndex === y) || (a.chiIndex === y && b.chiIndex === x)
   );
-  if (hinh) {
+  if (pha && !lh) {
     out.push({
-      type: 'Tương Hình',
+      type: 'Lục Phá',
       tendency: 'Xung/Hình/Hại',
-      label: `${a.chi}–${b.chi} hình (${aLabel} & ${bLabel})`,
-      detail: 'Gây áp lực nội tâm, đòi hỏi sự kỷ luật và kiểm tra kỹ giấy tờ/lời nói.',
+      severity: 'Nhẹ',
+      label: `${a.chi}–${b.chi} phá (${aLabel} & ${bLabel})`,
+      detail: 'Dễ hao hụt nhỏ, gián đoạn tiến độ hoặc phải làm lại khâu chi tiết.',
     });
   }
+
   return out;
+}
+
+function detectTriadInteractions(
+  branchSet: Set<number>,
+  requiredBranch?: number
+): PillarInteraction[] {
+  const out: PillarInteraction[] = [];
+  TAM_HOI_GROUPS.forEach(([a, b, c, desc]) => {
+    if (
+      branchSet.has(a) &&
+      branchSet.has(b) &&
+      branchSet.has(c) &&
+      (requiredBranch === undefined || requiredBranch === a || requiredBranch === b || requiredBranch === c)
+    ) {
+      out.push({
+        type: 'Tam Hội',
+        tendency: 'Hợp',
+        severity: 'Cao',
+        label: desc,
+        detail: 'Tam Hội phương cục — lực tụ ngũ hành mạnh nhất, làm nghiêng hẳn cán cân khí cục.',
+      });
+    }
+  });
+  TAM_HOP_GROUPS.forEach(([a, b, c, desc]) => {
+    if (
+      branchSet.has(a) &&
+      branchSet.has(b) &&
+      branchSet.has(c) &&
+      (requiredBranch === undefined || requiredBranch === a || requiredBranch === b || requiredBranch === c)
+    ) {
+      out.push({
+        type: 'Tam Hợp',
+        tendency: 'Hợp',
+        severity: 'Cao',
+        label: desc,
+        detail: 'Hội đủ bộ Tam Hợp — tạo lực liên kết và cộng hưởng mạnh theo ngũ hành hợp cục.',
+      });
+    }
+  });
+  const tamHinhGroups: [number, number, number, string][] = [
+    [2, 5, 8, 'Dần–Tỵ–Thân tam hình (Vô ân)'],
+    [1, 10, 7, 'Sửu–Tuất–Mùi tam hình (Trì thế)'],
+  ];
+  tamHinhGroups.forEach(([a, b, c, desc]) => {
+    if (
+      branchSet.has(a) &&
+      branchSet.has(b) &&
+      branchSet.has(c) &&
+      (requiredBranch === undefined || requiredBranch === a || requiredBranch === b || requiredBranch === c)
+    ) {
+      out.push({
+        type: 'Tam Hình',
+        tendency: 'Xung/Hình/Hại',
+        severity: 'Cao',
+        label: desc,
+        detail: 'Hội đủ Tam Hình — áp lực lớn về pháp lý, sức khỏe, cảm xúc hoặc quan hệ, cần cẩn trọng tối đa.',
+      });
+    }
+  });
+  return out;
+}
+
+function getDieuHauInfo(monthChiIndex: number): DieuHauInfo {
+  if ([11, 0, 1].includes(monthChiIndex)) {
+    return {
+      season: 'Mùa Đông (Thủy vượng)',
+      climate: 'Hàn lạnh',
+      priorityElement: 'hoa',
+      note: 'Sinh tháng Đông khí lạnh — Điều Hầu ưu tiên hành Hỏa (Bính/Đinh Hỏa) làm ấm cục để sinh khí lưu thông.',
+    };
+  }
+  if ([5, 6, 7].includes(monthChiIndex)) {
+    return {
+      season: 'Mùa Hạ (Hỏa vượng)',
+      climate: 'Nhiệt táo',
+      priorityElement: 'thuy',
+      note: 'Sinh tháng Hạ khí nóng khô — Điều Hầu ưu tiên hành Thủy (Nhâm/Quý Thủy) nhuận cục, giải nhiệt.',
+    };
+  }
+  if ([2, 3, 4].includes(monthChiIndex)) {
+    return {
+      season: 'Mùa Xuân (Mộc vượng)',
+      climate: 'Ôn hòa (đầu xuân còn se lạnh)',
+      priorityElement: monthChiIndex === 2 ? 'hoa' : null,
+      note:
+        monthChiIndex === 2
+          ? 'Tháng Dần đầu xuân dư hàn chưa tan — có thêm Hỏa ấm cục rất thuận lợi.'
+          : 'Khí mùa Xuân ôn hòa — chủ yếu lấy cân bằng Phù Ức làm trọng tâm.',
+    };
+  }
+  return {
+    season: 'Mùa Thu (Kim vượng)',
+    climate: 'Mát khô (Kim khí sắc)',
+    priorityElement: monthChiIndex === 10 ? 'thuy' : null,
+    note:
+      monthChiIndex === 10
+        ? 'Tháng Tuất cuối thu thổ táo — nên có Thủy nhuận hoặc Mộc sơ thông.'
+        : 'Khí mùa Thu lương táo — xét cân bằng Phù Ức kết hợp Hỏa/Thủy điều tiết.',
+  };
 }
 
 export function getTenGod(dayCanIndex: number, targetCanIndex: number): string {
@@ -279,6 +567,8 @@ export function calculateBazi(input: BaziInput): BaziChart {
 
   const dayCanIndex = dayCC.canIndex;
   const dayEl = CAN_ELEMENT[dayCanIndex];
+  const khongVongChiIndices = getKhongVong(dayCC.canIndex, dayCC.chiIndex);
+  const kvSet = new Set(khongVongChiIndices);
 
   const buildPillar = (title: string, cc: CanChi, isDay = false): Pillar => ({
     title,
@@ -293,6 +583,7 @@ export function calculateBazi(input: BaziInput): BaziChart {
       weight,
     })),
     truongSinh: getStemTruongSinh(dayCanIndex, cc.chiIndex),
+    isKhongVong: !isDay && kvSet.has(cc.chiIndex),
   });
 
   const pillars: [Pillar, Pillar, Pillar, Pillar] = [
@@ -309,16 +600,7 @@ export function calculateBazi(input: BaziInput): BaziChart {
     }
   }
   const branchSet = new Set(pillars.map((p) => p.canChi.chiIndex));
-  TAM_HOP_GROUPS.forEach(([a, b, c, desc]) => {
-    if (branchSet.has(a) && branchSet.has(b) && branchSet.has(c)) {
-      natalRelations.push({
-        type: 'Tam Hợp',
-        tendency: 'Hợp',
-        label: desc,
-        detail: 'Hội đủ bộ Tam Hợp trong Tứ Trụ — tạo dòng khí tụ mạnh theo ngũ hành hợp cục.',
-      });
-    }
-  });
+  natalRelations.push(...detectTriadInteractions(branchSet));
 
   const rawScores: Record<ElementKey, number> = { moc: 0, hoa: 0, tho: 0, kim: 0, thuy: 0 };
   pillars.forEach((p, idx) => {
@@ -355,27 +637,142 @@ export function calculateBazi(input: BaziInput): BaziChart {
   const supportScore = rawScores[dayEl] + rawScores[resourceEl];
   const supportRatio = Math.round((supportScore / totalScore) * 100);
 
+  const hasRoot = pillars.some((p) =>
+    p.hiddenStems.some((hs) => hs.element === dayEl || hs.element === resourceEl)
+  );
+
+  const dieuHau = getDieuHauInfo(monthCC.chiIndex);
+
+  let structure: StructureInfo;
+  if (!hasRoot && supportRatio <= 18) {
+    const dominant = [...elementStats].sort((a, b) => b.percent - a.percent)[0];
+    structure = {
+      type: 'Tòng Cách (Tiềm năng)',
+      name: `Khả năng Tòng ${dominant.name}`,
+      hasRoot: false,
+      note: `Nhật Chủ không có gốc ở 4 Địa Chi và tỷ lệ trợ thân rất thấp (${supportRatio}%). Cần xét kỹ khả năng Tòng Cách (thuận theo hành ${dominant.name} cực vượng thay vì Phù Ức thông thường).`,
+    };
+  } else if (supportRatio >= 82) {
+    structure = {
+      type: 'Chuyên Vượng (Tiềm năng)',
+      name: `Khả năng Chuyên Vượng hành ${ELEMENTS[dayEl].name}`,
+      hasRoot: true,
+      note: `Hành trợ thân áp đảo (${supportRatio}%). Nếu không bị Quan Sát xung phá mạnh, nên ưu tiên thuận thế tiết khí (${ELEMENTS[outputEl].name}) thay vì cưỡng khắc.`,
+    };
+  } else {
+    structure = {
+      type: 'Chính Cách',
+      name: 'Chính Cách (Phù Ức + Điều Hầu)',
+      hasRoot,
+      note: hasRoot
+        ? 'Nhật Chủ có gốc thông căn ở Địa Chi, luận theo Chính Cách kết hợp cân bằng Phù Ức và Điều Hầu.'
+        : 'Nhật Chủ ít gốc ở Địa Chi, cần ưu tiên xem kỹ sự nâng đỡ của Thiên Can và Đại Vận.',
+    };
+  }
+
   let level: 'Thân Vượng' | 'Thân Nhược' | 'Trung Hòa';
   let explanation: string;
   let dung: ElementKey[];
   let ky: ElementKey[];
 
-  if (supportRatio >= 54) {
+  if (structure.type === 'Tòng Cách (Tiềm năng)') {
+    level = 'Thân Nhược';
+    const sortedDesc = [...elementStats].filter((e) => e.key !== dayEl && e.key !== resourceEl).sort((a, b) => b.percent - a.percent);
+    dung = [sortedDesc[0].key, sortedDesc[1].key];
+    ky = [dayEl, resourceEl];
+    explanation = `Thế cực nhược không gốc (${supportRatio}%) nghiêng về ${structure.name} — thuận theo dòng năng lượng chủ đạo (${ELEMENTS[dung[0]].name}, ${ELEMENTS[dung[1]].name}) sẽ hanh thông hơn cố gắng chống lại.`;
+  } else if (supportRatio >= 54) {
     level = 'Thân Vượng';
-    explanation = `Hành hỗ trợ Nhật Chủ (${ELEMENTS[dayEl].name} & ${ELEMENTS[resourceEl].name}) chiếm ${supportRatio}% năng lượng bản mệnh. Nội lực mạnh, tự chủ tốt; nên tiết khí hoặc rèn luyện qua hành ${ELEMENTS[outputEl].name}, ${ELEMENTS[wealthEl].name}, ${ELEMENTS[officerEl].name} để phát huy tối đa thành tựu.`;
     dung = [outputEl, wealthEl, officerEl];
     ky = [dayEl, resourceEl];
+    explanation = `Hành trợ thân (${ELEMENTS[dayEl].name} & ${ELEMENTS[resourceEl].name}) chiếm ${supportRatio}%. Nội lực mạnh, tự chủ tốt; nên tiết khí hoặc rèn luyện qua hành ${ELEMENTS[outputEl].name}, ${ELEMENTS[wealthEl].name}, ${ELEMENTS[officerEl].name}.`;
   } else if (supportRatio <= 42) {
     level = 'Thân Nhược';
-    explanation = `Hành hỗ trợ Nhật Chủ (${ELEMENTS[dayEl].name} & ${ELEMENTS[resourceEl].name}) chiếm ${supportRatio}%, còn hành tiêu hao chiếm ưu thế. Nên ưu tiên bồi đắp nền tảng, tìm môi trường đồng hành và bổ sung hành ${ELEMENTS[resourceEl].name} & ${ELEMENTS[dayEl].name}.`;
     dung = [resourceEl, dayEl];
     ky = [officerEl, wealthEl];
+    explanation = `Hành trợ thân (${ELEMENTS[dayEl].name} & ${ELEMENTS[resourceEl].name}) chiếm ${supportRatio}%. Nên bồi đắp nền tảng và bổ sung hành ${ELEMENTS[resourceEl].name} & ${ELEMENTS[dayEl].name}.`;
   } else {
     level = 'Trung Hòa';
-    explanation = `Hành hỗ trợ Nhật Chủ chiếm ${supportRatio}%, tạo thế cân bằng tương đối giữa nội lực và hoàn cảnh. Dụng thần ưu tiên bổ khuyết cho hành đang yếu nhất trong lá số.`;
     const sorted = [...elementStats].sort((a, b) => a.percent - b.percent);
     dung = [sorted[0].key, sorted[1].key];
     ky = [sorted[4].key];
+    explanation = `Hành trợ thân chiếm ${supportRatio}%, tạo thế cân bằng tương đối. Ưu tiên bổ khuyết hành đang thiếu kết hợp Điều Hầu theo mùa sinh.`;
+  }
+
+  if (dieuHau.priorityElement && !dung.includes(dieuHau.priorityElement) && structure.type === 'Chính Cách') {
+    dung = [dieuHau.priorityElement, ...dung.slice(0, 2)];
+  }
+
+  const thanSat: ThanSatItem[] = [];
+  const findPillarsWithChi = (chis: number[]) =>
+    pillars.filter((p) => chis.includes(p.canChi.chiIndex)).map((p) => `${p.title} (${p.canChi.chi})`);
+
+  const thienAtChis = THIEN_AT_TABLE[dayCanIndex] ?? [];
+  const taHits = findPillarsWithChi(thienAtChis);
+  if (taHits.length > 0) {
+    thanSat.push({
+      name: 'Thiên Ất Quý Nhân',
+      chi: thienAtChis.map((c) => CHI[c]).join(', '),
+      pillars: taHits,
+      meaning: 'Quý nhân phù trợ, gặp hung hóa cát, dễ có người nâng đỡ lúc cần thiết.',
+    });
+  }
+
+  const locChi = LOC_THAN_TABLE[dayCanIndex];
+  const locHits = findPillarsWithChi([locChi]);
+  if (locHits.length > 0) {
+    thanSat.push({
+      name: 'Lộc Thần',
+      chi: CHI[locChi],
+      pillars: locHits,
+      meaning: 'Chủ nền tảng tài lộc tự thân, năng lực tự chủ kinh tế tốt.',
+    });
+  }
+
+  const dnChi = DUONG_NHAN_TABLE[dayCanIndex];
+  if (dnChi !== undefined) {
+    const dnHits = findPillarsWithChi([dnChi]);
+    if (dnHits.length > 0) {
+      thanSat.push({
+        name: 'Dương Nhận',
+        chi: CHI[dnChi],
+        pillars: dnHits,
+        meaning: 'Ý chí quyết liệt, bản lĩnh mạnh; cần tiết chế nóng nảy và tránh xung đột trực diện.',
+      });
+    }
+  }
+
+  const dmChis = Array.from(new Set([getDichMa(yearCC.chiIndex), getDichMa(dayCC.chiIndex)]));
+  const dmHits = findPillarsWithChi(dmChis);
+  if (dmHits.length > 0) {
+    thanSat.push({
+      name: 'Dịch Mã',
+      chi: dmChis.map((c) => CHI[c]).join(', '),
+      pillars: dmHits,
+      meaning: 'Chủ dịch chuyển, công tác xa, mở rộng địa bàn hoặc thay đổi môi trường.',
+    });
+  }
+
+  const dhChis = Array.from(new Set([getDaoHoa(yearCC.chiIndex), getDaoHoa(dayCC.chiIndex)]));
+  const dhHits = findPillarsWithChi(dhChis);
+  if (dhHits.length > 0) {
+    thanSat.push({
+      name: 'Đào Hoa',
+      chi: dhChis.map((c) => CHI[c]).join(', '),
+      pillars: dhHits,
+      meaning: 'Tăng duyên giao tiếp, sức hút cá nhân và sự khéo léo trong quan hệ.',
+    });
+  }
+
+  const hcChis = Array.from(new Set([getHoaCai(yearCC.chiIndex), getHoaCai(dayCC.chiIndex)]));
+  const hcHits = findPillarsWithChi(hcChis);
+  if (hcHits.length > 0) {
+    thanSat.push({
+      name: 'Hoa Cái',
+      chi: hcChis.map((c) => CHI[c]).join(', '),
+      pillars: hcHits,
+      meaning: 'Tư duy độc lập, có duyên với nghiên cứu chuyên sâu, nghệ thuật hoặc huyền học.',
+    });
   }
 
   const isYangYear = yearCC.canIndex % 2 === 0;
@@ -423,6 +820,11 @@ export function calculateBazi(input: BaziInput): BaziChart {
     },
     elementStats,
     natalRelations,
+    khongVong: [CHI[khongVongChiIndices[0]], CHI[khongVongChiIndices[1]]],
+    khongVongChiIndices,
+    thanSat,
+    dieuHau,
+    structure,
     strength: { level, supportRatio, explanation },
     dungThan: {
       dung,
@@ -467,6 +869,28 @@ export function calculateBaziTiming(
   const canRole = getRole(lnDayCC.canElement);
   const chiRole = getRole(lnDayCC.chiElement);
 
+  const natalBranchList = chart.pillars.map((p) => p.canChi.chiIndex);
+
+  const luuNienInteractions: PillarInteraction[] = [];
+  chart.pillars.forEach((p) => {
+    luuNienInteractions.push(...checkPairInteraction(`Lưu Niên (${lnYearCC.label})`, lnYearCC, p.title, p.canChi));
+  });
+  if (activeDaiVan) {
+    luuNienInteractions.push(
+      ...checkPairInteraction(`Lưu Niên (${lnYearCC.label})`, lnYearCC, `Đại Vận (${activeDaiVan.canChi.label})`, activeDaiVan.canChi)
+    );
+  }
+  const lnBranchSet = new Set([...natalBranchList, ...(activeDaiVan ? [activeDaiVan.canChi.chiIndex] : []), lnYearCC.chiIndex]);
+  luuNienInteractions.push(...detectTriadInteractions(lnBranchSet, lnYearCC.chiIndex));
+
+  const luuNguyetInteractions: PillarInteraction[] = [];
+  chart.pillars.forEach((p) => {
+    luuNguyetInteractions.push(...checkPairInteraction(`Lưu Nguyệt (${lnMonthCC.label})`, lnMonthCC, p.title, p.canChi));
+  });
+  luuNguyetInteractions.push(
+    ...checkPairInteraction(`Lưu Nguyệt (${lnMonthCC.label})`, lnMonthCC, `Lưu Niên (${lnYearCC.label})`, lnYearCC)
+  );
+
   const interactions: PillarInteraction[] = [];
   chart.pillars.forEach((p) => {
     interactions.push(...checkPairInteraction('Lưu Nhật', lnDayCC, p.title, p.canChi));
@@ -475,24 +899,70 @@ export function calculateBaziTiming(
     interactions.push(...checkPairInteraction('Lưu Nhật', lnDayCC, `Đại Vận (${activeDaiVan.canChi.label})`, activeDaiVan.canChi));
   }
   interactions.push(...checkPairInteraction('Lưu Nhật', lnDayCC, `Lưu Niên (${lnYearCC.label})`, lnYearCC));
+  interactions.push(...checkPairInteraction('Lưu Nhật', lnDayCC, `Lưu Nguyệt (${lnMonthCC.label})`, lnMonthCC));
+
+  const allBranches = new Set([
+    ...natalBranchList,
+    ...(activeDaiVan ? [activeDaiVan.canChi.chiIndex] : []),
+    lnYearCC.chiIndex,
+    lnMonthCC.chiIndex,
+    lnDayCC.chiIndex,
+  ]);
+  interactions.push(...detectTriadInteractions(allBranches, lnDayCC.chiIndex));
+
+  const luuNhatThanSat: string[] = [];
+  if ((THIEN_AT_TABLE[dayCanIdx] ?? []).includes(lnDayCC.chiIndex)) {
+    luuNhatThanSat.push('Thiên Ất Quý Nhân (dễ có quý nhân giúp đỡ)');
+  }
+  if (LOC_THAN_TABLE[dayCanIdx] === lnDayCC.chiIndex) {
+    luuNhatThanSat.push('Lộc Thần (thuận lợi thu nhập, chủ động)');
+  }
+  if (DUONG_NHAN_TABLE[dayCanIdx] === lnDayCC.chiIndex) {
+    luuNhatThanSat.push('Dương Nhận (quyết liệt nhưng dễ nóng vội, hao tài)');
+  }
+  if (lnDayCC.chiIndex === getDichMa(chart.pillars[0].canChi.chiIndex) || lnDayCC.chiIndex === getDichMa(chart.pillars[2].canChi.chiIndex)) {
+    luuNhatThanSat.push('Dịch Mã (di chuyển, đi lại, xử lý việc gấp)');
+  }
+  if (lnDayCC.chiIndex === getDaoHoa(chart.pillars[0].canChi.chiIndex) || lnDayCC.chiIndex === getDaoHoa(chart.pillars[2].canChi.chiIndex)) {
+    luuNhatThanSat.push('Đào Hoa (giao tiếp cởi mở, nhân duyên)');
+  }
+
+  const kvSet = new Set(chart.khongVongChiIndices);
+  const khongVongHits: string[] = [];
+  if (activeDaiVan && kvSet.has(activeDaiVan.canChi.chiIndex)) {
+    khongVongHits.push(`Đại Vận ${activeDaiVan.canChi.label} gặp Không Vong`);
+  }
+  if (kvSet.has(lnYearCC.chiIndex)) {
+    khongVongHits.push(`Lưu Niên ${lnYearCC.label} gặp Không Vong`);
+  }
+  if (kvSet.has(lnMonthCC.chiIndex)) {
+    khongVongHits.push(`Lưu Nguyệt ${lnMonthCC.label} gặp Không Vong`);
+  }
+  if (kvSet.has(lnDayCC.chiIndex)) {
+    khongVongHits.push(`Lưu Nhật ${lnDayCC.label} gặp Không Vong (dễ hụt hẫng hoặc kết quả chưa trọn vẹn)`);
+  }
 
   let score = 0;
-  if (canRole === 'Dụng/Hỷ Thần') score += 0.8;
-  if (canRole === 'Kỵ Thần') score -= 0.8;
-  if (chiRole === 'Dụng/Hỷ Thần') score += 1.0;
-  if (chiRole === 'Kỵ Thần') score -= 1.0;
+  if (canRole === 'Dụng/Hỷ Thần') score += 0.7;
+  if (canRole === 'Kỵ Thần') score -= 0.7;
+  if (chiRole === 'Dụng/Hỷ Thần') score += 0.9;
+  if (chiRole === 'Kỵ Thần') score -= 0.9;
 
   interactions.forEach((it) => {
-    if (it.type === 'Lục Xung') score -= 0.7;
-    else if (it.type === 'Tương Hình' || it.type === 'Tương Hại') score -= 0.4;
-    else if (it.tendency === 'Hợp') score += 0.4;
+    if (it.type === 'Thiên Khắc Địa Xung') score -= 1.2;
+    else if (it.type === 'Lục Xung' || it.type === 'Tam Hình') score -= 0.7;
+    else if (it.type === 'Tương Hình' || it.type === 'Tự Hình' || it.type === 'Tương Hại' || it.type === 'Lục Phá') score -= 0.35;
+    else if (it.tendency === 'Hợp') score += 0.35;
   });
 
+  if (luuNhatThanSat.some((s) => s.startsWith('Thiên Ất'))) score += 0.5;
+  if (kvSet.has(lnDayCC.chiIndex)) score -= 0.25;
+
   const clampedScore = Math.max(-2, Math.min(2, Math.round(score)));
-  const tone: BaziTimingResult['tone'] =
+  const finalTone: BaziTimingResult['tone'] =
     clampedScore >= 1 ? 'Thuận lợi' : clampedScore <= -1 ? 'Cẩn trọng' : 'Cân bằng';
 
-  const summary = `Lưu Nhật ${lnDayCC.label} (${luuNhat.tenGod}) — Can ${ELEMENTS[lnDayCC.canElement].name} (${canRole}), Chi ${CHI[lnDayCC.chiIndex]}·${ELEMENTS[lnDayCC.chiElement].name} (${chiRole}). Phát hiện ${interactions.length} điểm tương tác Xung/Hợp/Hình/Hại. Trạng thái Bát Tự: ${tone}.`;
+  const summary = `Lưu Nhật ${lnDayCC.label} (${luuNhat.tenGod}) — Can ${ELEMENTS[lnDayCC.canElement].name} (${canRole}), Chi ${CHI[lnDayCC.chiIndex]}·${ELEMENTS[lnDayCC.chiElement].name} (${chiRole}). Phát hiện ${interactions.length} tương tác Lưu Nhật, ${luuNienInteractions.length} tương tác Lưu Niên. Trạng thái Bát Tự: ${finalTone}.`;
 
   return {
     targetDateStr: `${String(targetDay).padStart(2, '0')}/${String(targetMonth).padStart(2, '0')}/${targetYear}`,
@@ -503,10 +973,13 @@ export function calculateBaziTiming(
     luuNhat,
     canRole,
     chiRole,
+    luuNienInteractions,
+    luuNguyetInteractions,
     interactions,
+    luuNhatThanSat,
+    khongVongHits,
     score: clampedScore,
-    tone,
+    tone: finalTone,
     summary,
   };
 }
-
