@@ -7,12 +7,14 @@ import {
   type CanChi,
   type LunarDate,
   convertSolar2Lunar,
+  getBaziSolarYearMonth,
   getDayCanChi,
   getElementRelation,
   getHourCanChi,
   getMonthCanChi,
   getNapAm,
   getYearCanChi,
+  jdFromDate,
 } from './lunar';
 
 export type Gender = 'nam' | 'nu';
@@ -27,11 +29,12 @@ export interface TuViInput {
   viewYear: number;
 }
 
-export type StarCategory = 'chinh' | 'cat' | 'sat' | 'hoa' | 'trangSinh' | 'thaiTue' | 'bacSi';
+export type StarCategory = 'chinh' | 'cat' | 'sat' | 'hoa' | 'trangSinh' | 'thaiTue' | 'bacSi' | 'luu';
 
 export interface StarItem {
   name: string;
   category: StarCategory;
+  column?: 'left' | 'right';
   element: ElementKey;
   brightness?: 'M' | 'V' | 'Đ' | 'B' | 'H';
   tuHoa?: 'Lộc' | 'Quyền' | 'Khoa' | 'Kỵ';
@@ -46,8 +49,15 @@ export interface Palace {
   palaceName: string;
   isMenh: boolean;
   isThan: boolean;
+  isActiveDaiVan: boolean;
+  isLuuNien: boolean;
+  isTieuHan: boolean;
   daiVan: number;
+  tieuHanLabel: string;
+  luuNguyetLabel: string;
+  trangSinhShort: string;
   stars: StarItem[];
+  luuStars: string[];
   hasTuan: boolean;
   hasTriet: boolean;
 }
@@ -68,6 +78,21 @@ export interface CachCucItem {
   description: string;
 }
 
+export interface BatTrachDirection {
+  direction: string;
+  star: string;
+  isGood: boolean;
+}
+
+export interface BatTrachInfo {
+  cungPhi: string;
+  goodDirections: BatTrachDirection[];
+  badDirections: BatTrachDirection[];
+  kimLauOk: boolean;
+  hoangOcOk: boolean;
+  tamTaiOk: boolean;
+}
+
 export interface TuViChart {
   input: TuViInput;
   lunar: LunarDate;
@@ -75,14 +100,27 @@ export interface TuViChart {
   monthCanChi: CanChi;
   dayCanChi: CanChi;
   hourCanChi: CanChi;
+  baziPillars: { label: string; canChi: CanChi }[];
+  viewYear: number;
+  viewYearCanChi: CanChi;
+  viewAge: number;
   amDuong: string;
+  amDuongShort: string;
+  daiVanDirShort: string;
+  menhCucShort: string;
   banMenh: { name: string; element: ElementKey };
   cuc: { name: string; number: number; element: ElementKey };
   menhChiIndex: number;
   thanChiIndex: number;
+  activeDaiVanChiIndex: number;
+  luuNienChiIndex: number;
+  tieuHanChiIndex: number;
+  tuanPair: [number, number];
+  trietPair: [number, number];
   palaces: Palace[];
   tuHoaMap: Record<string, 'Lộc' | 'Quyền' | 'Khoa' | 'Kỵ'>;
   cachCuc: CachCucItem[];
+  batTrach: BatTrachInfo;
   overview: {
     menhCucRelation: string;
     amDuongNote: string;
@@ -153,6 +191,22 @@ const MAJOR_STAR_META: Record<string, { element: ElementKey; brightness: Brightn
   'Phá Quân':    { element: 'thuy', brightness: ['M', 'V', 'H', 'H', 'Đ', 'H', 'M', 'V', 'H', 'H', 'Đ', 'H'] },
 };
 
+const AUX_BRIGHTNESS: Record<string, Brightness[]> = {
+  'Văn Xương':  ['Đ', 'M', 'H', 'Đ', 'Đ', 'M', 'H', 'Đ', 'Đ', 'M', 'H', 'Đ'],
+  'Văn Khúc':   ['Đ', 'M', 'H', 'Đ', 'Đ', 'M', 'H', 'Đ', 'Đ', 'M', 'H', 'Đ'],
+  'Kình Dương': ['H', 'Đ', 'H', 'H', 'Đ', 'H', 'H', 'Đ', 'H', 'H', 'Đ', 'H'],
+  'Đà La':      ['H', 'Đ', 'H', 'H', 'Đ', 'H', 'H', 'Đ', 'H', 'H', 'Đ', 'H'],
+  'Địa Không':  ['H', 'H', 'Đ', 'H', 'H', 'Đ', 'H', 'H', 'Đ', 'H', 'H', 'Đ'],
+  'Địa Kiếp':   ['H', 'H', 'Đ', 'H', 'H', 'Đ', 'H', 'H', 'Đ', 'H', 'H', 'Đ'],
+  'Hỏa Tinh':   ['H', 'Đ', 'M', 'Đ', 'H', 'Đ', 'M', 'Đ', 'H', 'Đ', 'M', 'Đ'],
+  'Linh Tinh':  ['H', 'Đ', 'M', 'Đ', 'H', 'Đ', 'M', 'Đ', 'H', 'Đ', 'M', 'Đ'],
+  'Thiên Hình': ['H', 'H', 'Đ', 'Đ', 'H', 'H', 'H', 'H', 'Đ', 'Đ', 'H', 'H'],
+  'Thiên Khốc': ['Đ', 'Đ', 'H', 'Đ', 'H', 'H', 'Đ', 'Đ', 'H', 'Đ', 'H', 'H'],
+  'Thiên Hư':   ['Đ', 'Đ', 'H', 'Đ', 'H', 'H', 'Đ', 'Đ', 'H', 'Đ', 'H', 'H'],
+  'Thiên Mã':   ['H', 'H', 'Đ', 'H', 'H', 'Đ', 'H', 'H', 'Đ', 'H', 'H', 'Đ'],
+  'Hóa Kỵ':     ['Đ', 'Đ', 'H', 'H', 'Đ', 'H', 'H', 'Đ', 'H', 'H', 'Đ', 'H'],
+};
+
 export const TU_HOA_TABLE: [string, string, string, string][] = [
   ['Liêm Trinh', 'Phá Quân', 'Vũ Khúc', 'Thái Dương'],
   ['Thiên Cơ', 'Thiên Lương', 'Tử Vi', 'Thái Âm'],
@@ -171,34 +225,39 @@ const TRANG_SINH_12 = [
   'Bệnh', 'Tử', 'Mộ', 'Tuyệt', 'Thai', 'Dưỡng',
 ];
 
-const THAI_TUE_12: { name: string; isMalefic: boolean }[] = [
-  { name: 'Thái Tuế', isMalefic: false },
-  { name: 'Thiếu Dương', isMalefic: false },
-  { name: 'Tang Môn', isMalefic: true },
-  { name: 'Thiếu Âm', isMalefic: false },
-  { name: 'Quan Phù', isMalefic: true },
-  { name: 'Tử Phù', isMalefic: true },
-  { name: 'Tuế Phá', isMalefic: true },
-  { name: 'Long Đức', isMalefic: false },
-  { name: 'Bạch Hổ', isMalefic: true },
-  { name: 'Phúc Đức', isMalefic: false },
-  { name: 'Điếu Khách', isMalefic: true },
-  { name: 'Trực Phù', isMalefic: true },
+const TRANG_SINH_SHORT = [
+  'Tr.Sinh', 'M.Dục', 'Q.Đới', 'L.Quan', 'Đ.Vượng', 'Suy',
+  'Bệnh', 'Tử', 'Mộ', 'Tuyệt', 'Thai', 'Dưỡng',
 ];
 
-const BAC_SI_12: { name: string; isMalefic: boolean }[] = [
-  { name: 'Bác Sĩ', isMalefic: false },
-  { name: 'Lực Sĩ', isMalefic: false },
-  { name: 'Thanh Long', isMalefic: false },
-  { name: 'Tiểu Hao', isMalefic: true },
-  { name: 'Tướng Quân', isMalefic: false },
-  { name: 'Tấu Thư', isMalefic: false },
-  { name: 'Phi Liêm', isMalefic: true },
-  { name: 'Hỷ Thần', isMalefic: false },
-  { name: 'Bệnh Phù', isMalefic: true },
-  { name: 'Đại Hao', isMalefic: true },
-  { name: 'Phục Binh', isMalefic: true },
-  { name: 'Quan Phủ', isMalefic: true },
+const THAI_TUE_12: { name: string; element: ElementKey; isRight: boolean }[] = [
+  { name: 'Thái Tuế', element: 'hoa', isRight: true },
+  { name: 'Thiếu Dương', element: 'hoa', isRight: true },
+  { name: 'Tang Môn', element: 'moc', isRight: true },
+  { name: 'Thiếu Âm', element: 'thuy', isRight: true },
+  { name: 'Quan Phù', element: 'hoa', isRight: true },
+  { name: 'Tử Phù', element: 'hoa', isRight: true },
+  { name: 'Tuế Phá', element: 'hoa', isRight: true },
+  { name: 'Long Đức', element: 'thuy', isRight: true },
+  { name: 'Bạch Hổ', element: 'kim', isRight: true },
+  { name: 'Phúc Đức', element: 'tho', isRight: true },
+  { name: 'Điếu Khách', element: 'hoa', isRight: true },
+  { name: 'Trực Phù', element: 'hoa', isRight: true },
+];
+
+const BAC_SI_12: { name: string; element: ElementKey }[] = [
+  { name: 'Bác Sỹ', element: 'thuy' },
+  { name: 'Lực Sỹ', element: 'hoa' },
+  { name: 'Thanh Long', element: 'thuy' },
+  { name: 'Tiểu Hao', element: 'hoa' },
+  { name: 'Tướng Quân', element: 'moc' },
+  { name: 'Tấu Thư', element: 'kim' },
+  { name: 'Phi Liêm', element: 'hoa' },
+  { name: 'Hỷ Thần', element: 'hoa' },
+  { name: 'Bệnh Phù', element: 'tho' },
+  { name: 'Đại Hao', element: 'hoa' },
+  { name: 'Phục Binh', element: 'hoa' },
+  { name: 'Quan Phủ', element: 'hoa' },
 ];
 
 const MAJOR_STAR_DESC: Record<string, string> = {
@@ -233,6 +292,44 @@ const PALACE_ROLE_DESC: Record<string, string> = {
   'Huynh Đệ': 'Phản ánh mối quan hệ anh chị em, cộng sự thân thiết và năng lực hợp tác.',
 };
 
+const BAT_TRACH_TABLE: Record<
+  string,
+  { good: [string, string][]; bad: [string, string][] }
+> = {
+  Càn: {
+    good: [['Đông Bắc', 'Thiên y'], ['Tây Nam', 'Diên niên'], ['Tây', 'Sinh khí'], ['Tây Bắc', 'Phục vị']],
+    bad: [['Bắc', 'Lục sát'], ['Đông', 'Ngũ quỷ'], ['Đông Nam', 'Họa hại'], ['Nam', 'Tuyệt mệnh']],
+  },
+  Khôn: {
+    good: [['Tây', 'Thiên y'], ['Tây Bắc', 'Diên niên'], ['Đông Bắc', 'Sinh khí'], ['Tây Nam', 'Phục vị']],
+    bad: [['Nam', 'Lục sát'], ['Đông Nam', 'Ngũ quỷ'], ['Đông', 'Họa hại'], ['Bắc', 'Tuyệt mệnh']],
+  },
+  Cấn: {
+    good: [['Tây Bắc', 'Thiên y'], ['Tây', 'Diên niên'], ['Tây Nam', 'Sinh khí'], ['Đông Bắc', 'Phục vị']],
+    bad: [['Đông', 'Lục sát'], ['Bắc', 'Ngũ quỷ'], ['Nam', 'Họa hại'], ['Đông Nam', 'Tuyệt mệnh']],
+  },
+  Đoài: {
+    good: [['Tây Nam', 'Thiên y'], ['Đông Bắc', 'Diên niên'], ['Tây Bắc', 'Sinh khí'], ['Tây', 'Phục vị']],
+    bad: [['Đông Nam', 'Lục sát'], ['Nam', 'Ngũ quỷ'], ['Bắc', 'Họa hại'], ['Đông', 'Tuyệt mệnh']],
+  },
+  Khảm: {
+    good: [['Đông', 'Thiên y'], ['Nam', 'Diên niên'], ['Đông Nam', 'Sinh khí'], ['Bắc', 'Phục vị']],
+    bad: [['Tây Bắc', 'Lục sát'], ['Đông Bắc', 'Ngũ quỷ'], ['Tây', 'Họa hại'], ['Tây Nam', 'Tuyệt mệnh']],
+  },
+  Ly: {
+    good: [['Đông Nam', 'Thiên y'], ['Bắc', 'Diên niên'], ['Đông', 'Sinh khí'], ['Nam', 'Phục vị']],
+    bad: [['Tây Nam', 'Lục sát'], ['Tây', 'Ngũ quỷ'], ['Đông Bắc', 'Họa hại'], ['Tây Bắc', 'Tuyệt mệnh']],
+  },
+  Chấn: {
+    good: [['Bắc', 'Thiên y'], ['Đông Nam', 'Diên niên'], ['Nam', 'Sinh khí'], ['Đông', 'Phục vị']],
+    bad: [['Đông Bắc', 'Lục sát'], ['Tây Bắc', 'Ngũ quỷ'], ['Tây Nam', 'Họa hại'], ['Tây', 'Tuyệt mệnh']],
+  },
+  Tốn: {
+    good: [['Nam', 'Thiên y'], ['Đông', 'Diên niên'], ['Bắc', 'Sinh khí'], ['Đông Nam', 'Phục vị']],
+    bad: [['Tây', 'Lục sát'], ['Tây Nam', 'Ngũ quỷ'], ['Tây Bắc', 'Họa hại'], ['Đông Bắc', 'Tuyệt mệnh']],
+  },
+};
+
 function mod12(n: number): number {
   return ((n % 12) + 12) % 12;
 }
@@ -249,6 +346,61 @@ function getTuViPosition(lunarDay: number, cucNum: number): number {
     return mod12(2 + quot - 1 - x);
   }
   return mod12(2 + quot - 1 + x);
+}
+
+function calculateBatTrach(lunarBirthYear: number, gender: Gender, viewAge: number, birthYearChi: number, viewYearChi: number): BatTrachInfo {
+  const digitSum = String(lunarBirthYear)
+    .split('')
+    .reduce((acc, ch) => acc + Number(ch), 0);
+  const rem = digitSum % 9 || 9;
+
+  let num: number;
+  if (gender === 'nam') {
+    num = (11 - rem) % 9 || 9;
+    if (num === 5) num = 2;
+  } else {
+    num = (rem + 4) % 9 || 9;
+    if (num === 5) num = 8;
+  }
+
+  const mapNumToCung: Record<number, string> = {
+    1: 'Khảm',
+    2: 'Khôn',
+    3: 'Chấn',
+    4: 'Tốn',
+    6: 'Càn',
+    7: 'Đoài',
+    8: 'Cấn',
+    9: 'Ly',
+  };
+  const cungPhi = mapNumToCung[num] || 'Càn';
+  const entry = BAT_TRACH_TABLE[cungPhi];
+
+  const klRem = viewAge % 9;
+  const kimLauOk = ![1, 3, 6, 8].includes(klRem);
+
+  const tens = Math.floor(viewAge / 10);
+  const ones = viewAge % 10;
+  const hoIdx = ((tens + ones - 1) % 6 + 6) % 6 + 1;
+  const hoangOcOk = [1, 2, 4].includes(hoIdx);
+
+  const tamTaiGroups: [number[], number[]][] = [
+    [[8, 0, 4], [2, 3, 4]],
+    [[2, 6, 10], [8, 9, 10]],
+    [[5, 9, 1], [11, 0, 1]],
+    [[11, 3, 7], [5, 6, 7]],
+  ];
+  const group = tamTaiGroups.find(([births]) => births.includes(birthYearChi));
+  const tamTaiOk = !(group && group[1].includes(viewYearChi));
+
+  return {
+    cungPhi,
+    goodDirections: entry.good.map(([direction, star]) => ({ direction, star, isGood: true })),
+    badDirections: entry.bad.map(([direction, star]) => ({ direction, star, isGood: false })),
+    kimLauOk,
+    hoangOcOk,
+    tamTaiOk,
+  };
 }
 
 export function getPhiHoaFromCan(
@@ -372,6 +524,24 @@ export function calculateTuVi(input: TuViInput): TuViChart {
   const dayCanChi = getDayCanChi(lunar.jd);
   const hourCanChi = getHourCanChi(dayCanChi.canIndex, input.hourIndex);
 
+  const hourApprox = input.hourIndex === 0 ? 0 : input.hourIndex * 2 - 1;
+  const solarBazi = getBaziSolarYearMonth(input.day, input.month, input.year, hourApprox, 0, 7);
+  const jdSolar = jdFromDate(input.day, input.month, input.year);
+  const bzYear = getYearCanChi(solarBazi.baziYear);
+  const bzMonth = getMonthCanChi(bzYear.canIndex, solarBazi.monthOrderFromDan);
+  const bzDay = getDayCanChi(jdSolar);
+  const bzHour = getHourCanChi(bzDay.canIndex, input.hourIndex);
+  const baziPillars = [
+    { label: 'NĂM', canChi: bzYear },
+    { label: 'THÁNG', canChi: bzMonth },
+    { label: 'NGÀY', canChi: bzDay },
+    { label: 'GIỜ', canChi: bzHour },
+  ];
+
+  const viewYear = input.viewYear || new Date().getFullYear();
+  const viewYearCanChi = getYearCanChi(viewYear);
+  const viewAge = Math.max(1, viewYear - lunar.year + 1);
+
   const isYangYear = yearCanChi.canIndex % 2 === 0;
   const amDuong = `${isYangYear ? 'Dương' : 'Âm'} ${input.gender === 'nam' ? 'Nam' : 'Nữ'}`;
   const isClockwise = (isYangYear && input.gender === 'nam') || (!isYangYear && input.gender === 'nu');
@@ -389,7 +559,8 @@ export function calculateTuVi(input: TuViInput): TuViChart {
   const cuc = CUC_BY_ELEMENT[menhNapAm.element];
 
   const tuanStart = mod12(yearCanChi.chiIndex - yearCanChi.canIndex + 10);
-  const tuanSet = new Set([tuanStart, mod12(tuanStart + 1)]);
+  const tuanPair: [number, number] = [tuanStart, mod12(tuanStart + 1)];
+  const tuanSet = new Set(tuanPair);
 
   const trietPairs: [number, number][] = [
     [8, 9],
@@ -398,7 +569,8 @@ export function calculateTuVi(input: TuViInput): TuViChart {
     [2, 3],
     [0, 1],
   ];
-  const trietSet = new Set(trietPairs[yearCanChi.canIndex % 5]);
+  const trietPair = trietPairs[yearCanChi.canIndex % 5];
+  const trietSet = new Set(trietPair);
 
   const [locStar, quyenStar, khoaStar, kyStar] = TU_HOA_TABLE[yearCanChi.canIndex];
   const tuHoaMap: Record<string, 'Lộc' | 'Quyền' | 'Khoa' | 'Kỵ'> = {
@@ -408,10 +580,34 @@ export function calculateTuVi(input: TuViInput): TuViChart {
     [kyStar]: 'Kỵ',
   };
 
+  const tieuHanStartMap: Record<number, number> = {
+    2: 4, 6: 4, 10: 4,
+    8: 10, 0: 10, 4: 10,
+    5: 7, 9: 7, 1: 7,
+    11: 1, 3: 1, 7: 1,
+  };
+  const tieuHanStart = tieuHanStartMap[yearCanChi.chiIndex];
+  const tieuHanDir = input.gender === 'nam' ? 1 : -1;
+
+  const luuNienChiIndex = viewYearCanChi.chiIndex;
+  const thang1Chi = mod12(luuNienChiIndex - (lunar.month - 1) + input.hourIndex);
+
+  let activeDaiVanChiIndex = menhChiIndex;
+  let tieuHanChiIndex = tieuHanStart;
+
   const palaces: Palace[] = Array.from({ length: 12 }, (_, chiIdx) => {
     const offsetFromMenh = mod12(chiIdx - menhChiIndex);
     const daiVanStep = isClockwise ? offsetFromMenh : mod12(menhChiIndex - chiIdx);
     const daiVan = cuc.number + daiVanStep * 10;
+    const isActiveDaiVan = viewAge >= daiVan && viewAge <= daiVan + 9;
+    if (isActiveDaiVan) activeDaiVanChiIndex = chiIdx;
+
+    const stepsFromTH = tieuHanDir === 1 ? mod12(chiIdx - tieuHanStart) : mod12(tieuHanStart - chiIdx);
+    const thChi = mod12(yearCanChi.chiIndex + stepsFromTH);
+    const isTieuHan = thChi === viewYearCanChi.chiIndex;
+    if (isTieuHan) tieuHanChiIndex = chiIdx;
+
+    const monthNum = mod12(chiIdx - thang1Chi) + 1;
 
     return {
       chiIndex: chiIdx,
@@ -422,21 +618,36 @@ export function calculateTuVi(input: TuViInput): TuViChart {
       palaceName: PALACE_NAMES[offsetFromMenh],
       isMenh: chiIdx === menhChiIndex,
       isThan: chiIdx === thanChiIndex,
+      isActiveDaiVan,
+      isLuuNien: chiIdx === luuNienChiIndex,
+      isTieuHan,
       daiVan,
+      tieuHanLabel: `Năm ${CHI[thChi]}`,
+      luuNguyetLabel: `Th.${monthNum}`,
+      trangSinhShort: '',
       stars: [],
+      luuStars: [],
       hasTuan: tuanSet.has(chiIdx),
       hasTriet: trietSet.has(chiIdx),
     };
   });
 
-  const addStar = (chiIdx: number, name: string, category: StarCategory, element: ElementKey) => {
+  const addStar = (
+    chiIdx: number,
+    name: string,
+    category: StarCategory,
+    element: ElementKey,
+    column?: 'left' | 'right'
+  ) => {
     const c = mod12(chiIdx);
-    const meta = MAJOR_STAR_META[name];
+    const majorMeta = MAJOR_STAR_META[name];
+    const auxBright = AUX_BRIGHTNESS[name]?.[c];
     palaces[c].stars.push({
       name,
       category,
+      column: column ?? (category === 'cat' ? 'left' : category === 'sat' ? 'right' : undefined),
       element,
-      brightness: meta ? meta.brightness[c] : undefined,
+      brightness: majorMeta ? majorMeta.brightness[c] : auxBright,
       tuHoa: tuHoaMap[name],
     });
   };
@@ -459,62 +670,123 @@ export function calculateTuVi(input: TuViInput): TuViChart {
   addStar(thienPhuPos + 6, 'Thất Sát', 'chinh', 'kim');
   addStar(thienPhuPos + 10, 'Phá Quân', 'chinh', 'thuy');
 
-  addStar(4 + (lunar.month - 1), 'Tả Phù', 'cat', 'tho');
-  addStar(10 - (lunar.month - 1), 'Hữu Bật', 'cat', 'thuy');
-  addStar(10 - input.hourIndex, 'Văn Xương', 'cat', 'kim');
-  addStar(4 + input.hourIndex, 'Văn Khúc', 'cat', 'thuy');
+  const taPhuPos = mod12(4 + (lunar.month - 1));
+  const huuBatPos = mod12(10 - (lunar.month - 1));
+  const vanXuongPos = mod12(10 - input.hourIndex);
+  const vanKhucPos = mod12(4 + input.hourIndex);
+  addStar(taPhuPos, 'Tả Phù', 'cat', 'tho', 'left');
+  addStar(huuBatPos, 'Hữu Bật', 'cat', 'thuy', 'left');
+  addStar(vanXuongPos, 'Văn Xương', 'cat', 'kim', 'left');
+  addStar(vanKhucPos, 'Văn Khúc', 'cat', 'thuy', 'left');
 
   const locTonTable = [2, 3, 5, 6, 5, 6, 8, 9, 11, 0];
   const locTonPos = locTonTable[yearCanChi.canIndex];
-  addStar(locTonPos, 'Lộc Tồn', 'cat', 'tho');
-  addStar(locTonPos + 1, 'Kình Dương', 'sat', 'kim');
-  addStar(locTonPos - 1, 'Đà La', 'sat', 'kim');
+  addStar(locTonPos, 'Lộc Tồn', 'cat', 'tho', 'left');
+  addStar(locTonPos + 1, 'Kình Dương', 'sat', 'kim', 'right');
+  addStar(locTonPos - 1, 'Đà La', 'sat', 'kim', 'right');
 
   const khoiTable = [1, 0, 11, 11, 1, 0, 1, 6, 3, 3];
   const vietTable = [7, 8, 9, 9, 7, 8, 7, 2, 5, 5];
-  addStar(khoiTable[yearCanChi.canIndex], 'Thiên Khôi', 'cat', 'hoa');
-  addStar(vietTable[yearCanChi.canIndex], 'Thiên Việt', 'cat', 'hoa');
+  addStar(khoiTable[yearCanChi.canIndex], 'Thiên Khôi', 'cat', 'hoa', 'left');
+  addStar(vietTable[yearCanChi.canIndex], 'Thiên Việt', 'cat', 'hoa', 'left');
 
-  addStar(11 - input.hourIndex, 'Địa Không', 'sat', 'hoa');
-  addStar(11 + input.hourIndex, 'Địa Kiếp', 'sat', 'hoa');
+  addStar(11 - input.hourIndex, 'Địa Không', 'sat', 'hoa', 'right');
+  addStar(11 + input.hourIndex, 'Địa Kiếp', 'sat', 'hoa', 'right');
 
   const hoaStartMap: Record<number, number> = { 2: 1, 6: 1, 10: 1, 8: 2, 0: 2, 4: 2, 5: 3, 9: 3, 1: 3, 11: 9, 3: 9, 7: 9 };
   const linhStartMap: Record<number, number> = { 2: 3, 6: 3, 10: 3, 8: 10, 0: 10, 4: 10, 5: 10, 9: 10, 1: 10, 11: 10, 3: 10, 7: 10 };
   const dir = isClockwise ? 1 : -1;
-  addStar(hoaStartMap[yearCanChi.chiIndex] + dir * input.hourIndex, 'Hỏa Tinh', 'sat', 'hoa');
-  addStar(linhStartMap[yearCanChi.chiIndex] - dir * input.hourIndex, 'Linh Tinh', 'sat', 'hoa');
+  addStar(hoaStartMap[yearCanChi.chiIndex] + dir * input.hourIndex, 'Hỏa Tinh', 'sat', 'hoa', 'right');
+  addStar(linhStartMap[yearCanChi.chiIndex] - dir * input.hourIndex, 'Linh Tinh', 'sat', 'hoa', 'right');
 
   const thienMaMap = [2, 11, 8, 5];
   const daoHoaMap = [9, 6, 3, 0];
+  const hoaCaiMap = [4, 1, 10, 7];
+  const kiepSatMap = [5, 2, 11, 8];
   const groupIdx = yearCanChi.chiIndex % 4;
-  addStar(thienMaMap[groupIdx], 'Thiên Mã', 'cat', 'hoa');
-  addStar(daoHoaMap[groupIdx], 'Đào Hoa', 'cat', 'moc');
-  addStar(3 - yearCanChi.chiIndex, 'Hồng Loan', 'cat', 'thuy');
-  addStar(9 - yearCanChi.chiIndex, 'Thiên Hỷ', 'cat', 'thuy');
+  addStar(thienMaMap[groupIdx], 'Thiên Mã', 'cat', 'hoa', 'left');
+  addStar(daoHoaMap[groupIdx], 'Đào Hoa', 'cat', 'moc', 'left');
+  addStar(hoaCaiMap[groupIdx], 'Hoa Cái', 'cat', 'kim', 'left');
+  addStar(kiepSatMap[groupIdx], 'Kiếp Sát', 'sat', 'hoa', 'right');
 
-  addStar(6 - yearCanChi.chiIndex, 'Thiên Khốc', 'sat', 'kim');
-  addStar(6 + yearCanChi.chiIndex, 'Thiên Hư', 'sat', 'thuy');
-  addStar(4 + yearCanChi.chiIndex, 'Long Trì', 'cat', 'thuy');
-  addStar(10 - yearCanChi.chiIndex, 'Phượng Các', 'cat', 'tho');
-  addStar(6 + input.hourIndex, 'Thai Phụ', 'cat', 'kim');
-  addStar(2 + input.hourIndex, 'Phong Cáo', 'cat', 'tho');
-  addStar(9 + (lunar.month - 1), 'Thiên Hình', 'sat', 'hoa');
-  addStar(1 + (lunar.month - 1), 'Thiên Riêu', 'sat', 'thuy');
+  addStar(3 - yearCanChi.chiIndex, 'Hồng Loan', 'cat', 'thuy', 'left');
+  addStar(9 - yearCanChi.chiIndex, 'Thiên Hỷ', 'cat', 'thuy', 'left');
+  addStar(6 - yearCanChi.chiIndex, 'Thiên Khốc', 'sat', 'kim', 'right');
+  addStar(6 + yearCanChi.chiIndex, 'Thiên Hư', 'sat', 'thuy', 'right');
+  addStar(4 + yearCanChi.chiIndex, 'Long Trì', 'cat', 'thuy', 'left');
+  addStar(10 - yearCanChi.chiIndex, 'Phượng/Giải', 'cat', 'moc', 'left');
+
+  addStar(taPhuPos + (lunar.day - 1), 'Tam Thai', 'cat', 'tho', 'left');
+  addStar(huuBatPos - (lunar.day - 1), 'Bát Tọa', 'cat', 'moc', 'left');
+  addStar(vanXuongPos + (lunar.day - 2), 'Ân Quang', 'cat', 'moc', 'left');
+  addStar(vanKhucPos - (lunar.day - 2), 'Thiên Quý', 'cat', 'tho', 'left');
+
+  addStar(6 + input.hourIndex, 'Thai Phụ', 'cat', 'kim', 'left');
+  addStar(2 + input.hourIndex, 'Phong Cáo', 'cat', 'tho', 'left');
+  addStar(locTonPos + 8, 'Quốc Ấn', 'cat', 'tho', 'left');
+  addStar(locTonPos - 5, 'Đường Phù', 'cat', 'moc', 'left');
+
+  addStar(8 + (lunar.month - 1), 'Thiên Giải', 'cat', 'hoa', 'left');
+  addStar(7 + (lunar.month - 1), 'Địa Giải', 'cat', 'tho', 'left');
+  addStar(9 + (lunar.month - 1), 'Thiên Hình', 'sat', 'hoa', 'right');
+  addStar(1 + (lunar.month - 1), 'Diêu Y', 'sat', 'thuy', 'right');
 
   const thienQuanTable = [7, 4, 5, 2, 3, 9, 11, 9, 10, 6];
   const thienPhucTable = [9, 8, 0, 11, 3, 2, 6, 5, 6, 5];
-  addStar(thienQuanTable[yearCanChi.canIndex], 'Thiên Quan', 'cat', 'hoa');
-  addStar(thienPhucTable[yearCanChi.canIndex], 'Thiên Phúc', 'cat', 'tho');
+  const thienTruTable = [5, 6, 0, 5, 6, 8, 2, 6, 9, 10];
+  const luuHaTable = [9, 10, 7, 8, 5, 6, 8, 3, 11, 2];
+  const lnVanTinhTable = [5, 6, 8, 9, 8, 9, 11, 0, 2, 3];
+  addStar(thienQuanTable[yearCanChi.canIndex], 'Thiên Quan', 'cat', 'hoa', 'left');
+  addStar(thienPhucTable[yearCanChi.canIndex], 'Thiên Phúc', 'cat', 'tho', 'left');
+  addStar(thienTruTable[yearCanChi.canIndex], 'Thiên Trù', 'cat', 'tho', 'left');
+  addStar(luuHaTable[yearCanChi.canIndex], 'Lưu Hà', 'sat', 'thuy', 'right');
+  addStar(lnVanTinhTable[yearCanChi.canIndex], 'LN Văn Tinh', 'cat', 'kim', 'left');
+
+  addStar(9 + yearCanChi.chiIndex, 'Thiên Đức', 'cat', 'hoa', 'left');
+  addStar(5 + yearCanChi.chiIndex, 'Nguyệt Đức', 'cat', 'hoa', 'left');
+  addStar(yearCanChi.chiIndex + 1, 'Thiên Không', 'sat', 'hoa', 'right');
+  addStar(menhChiIndex + yearCanChi.chiIndex, 'Thiên Tài', 'cat', 'tho', 'left');
+  addStar(thanChiIndex + yearCanChi.chiIndex, 'Thiên Thọ', 'cat', 'tho', 'left');
+  addStar(yearCanChi.chiIndex - (lunar.month - 1) + input.hourIndex, 'Đẩu Quân', 'cat', 'hoa', 'left');
+
+  const coThanTable = [2, 2, 5, 5, 5, 8, 8, 8, 11, 11, 11, 2];
+  const quaTuTable = [10, 10, 1, 1, 1, 4, 4, 4, 7, 7, 7, 10];
+  const phaToaiTable = [5, 1, 9];
+  addStar(coThanTable[yearCanChi.chiIndex], 'Cô Thần', 'sat', 'tho', 'right');
+  addStar(quaTuTable[yearCanChi.chiIndex], 'Quả Tú', 'sat', 'tho', 'right');
+  addStar(phaToaiTable[yearCanChi.chiIndex % 3], 'Phá Toái', 'sat', 'hoa', 'right');
+
+  addStar(menhChiIndex + 5, 'Thiên Thương', 'sat', 'tho', 'right');
+  addStar(menhChiIndex + 7, 'Thiên Sứ', 'sat', 'thuy', 'right');
+
+  const hoaEntries: [string, 'Lộc' | 'Quyền' | 'Khoa' | 'Kỵ', ElementKey, 'left' | 'right'][] = [
+    [locStar, 'Lộc', 'moc', 'left'],
+    [quyenStar, 'Quyền', 'moc', 'left'],
+    [khoaStar, 'Khoa', 'moc', 'left'],
+    [kyStar, 'Kỵ', 'thuy', 'right'],
+  ];
+  hoaEntries.forEach(([targetStar, hType, el, col]) => {
+    const p = palaces.find((pl) => pl.stars.some((s) => s.name === targetStar));
+    if (p) {
+      p.stars.unshift({
+        name: `•Hoá ${hType}`,
+        category: 'hoa',
+        column: col,
+        element: el,
+        brightness: hType === 'Kỵ' ? AUX_BRIGHTNESS['Hóa Kỵ']?.[p.chiIndex] : undefined,
+      });
+    }
+  });
 
   for (let i = 0; i < 12; i++) {
     const item = THAI_TUE_12[i];
-    addStar(yearCanChi.chiIndex + i, item.name, 'thaiTue', item.isMalefic ? 'hoa' : 'tho');
+    addStar(yearCanChi.chiIndex + i, item.name, 'thaiTue', item.element, 'right');
   }
 
   for (let i = 0; i < 12; i++) {
     const item = BAC_SI_12[i];
     const pos = isClockwise ? mod12(locTonPos + i) : mod12(locTonPos - i);
-    addStar(pos, item.name, 'bacSi', item.isMalefic ? 'hoa' : 'thuy');
+    addStar(pos, item.name, 'bacSi', item.element, 'right');
   }
 
   const trangSinhStart: Record<number, number> = { 2: 8, 3: 11, 4: 5, 5: 8, 6: 2 };
@@ -522,12 +794,49 @@ export function calculateTuVi(input: TuViInput): TuViChart {
   for (let i = 0; i < 12; i++) {
     const pos = isClockwise ? mod12(tsStart + i) : mod12(tsStart - i);
     addStar(pos, TRANG_SINH_12[i], 'trangSinh', 'tho');
+    palaces[pos].trangSinhShort = TRANG_SINH_SHORT[i];
   }
 
+  const addLuu = (chiIdx: number, label: string) => {
+    palaces[mod12(chiIdx)].luuStars.push(label);
+  };
+  const vLocTon = locTonTable[viewYearCanChi.canIndex];
+  const vGroup = viewYearCanChi.chiIndex % 4;
+  addLuu(viewYearCanChi.chiIndex, 'L.Thái Tuế');
+  addLuu(viewYearCanChi.chiIndex + 2, 'L.Tang Môn');
+  addLuu(viewYearCanChi.chiIndex + 8, 'L.Bạch Hổ');
+  addLuu(6 - viewYearCanChi.chiIndex, 'L.Thiên Khốc');
+  addLuu(6 + viewYearCanChi.chiIndex, 'L.Thiên Hư');
+  addLuu(thienMaMap[vGroup], 'L.Thiên Mã');
+  addLuu(daoHoaMap[vGroup], 'L.Đào Hoa');
+  addLuu(vLocTon, 'L.Lộc Tồn');
+  addLuu(vLocTon + 1, 'L.Kình Dương');
+  addLuu(vLocTon - 1, 'L.Đà La');
+
+  const [vLoc, vQuyen, vKhoa, vKy] = TU_HOA_TABLE[viewYearCanChi.canIndex];
+  const vHoaPairs: [string, string][] = [
+    [vLoc, 'L.Hóa Lộc'],
+    [vQuyen, 'L.Hóa Quyền'],
+    [vKhoa, 'L.Hóa Khoa'],
+    [vKy, 'L.Hóa Kỵ'],
+  ];
+  vHoaPairs.forEach(([starName, lbl]) => {
+    const p = palaces.find((pl) => pl.stars.some((s) => s.name === starName));
+    if (p) p.luuStars.push(lbl);
+  });
+
   const cachCuc = detectCachCuc(palaces, menhChiIndex);
+  const batTrach = calculateBatTrach(lunar.year, input.gender, viewAge, yearCanChi.chiIndex, viewYearCanChi.chiIndex);
 
   const banMenh = yearCanChi.napAm;
   const rel = getElementRelation(cuc.element, banMenh.element);
+  const relShortMap: Record<typeof rel, string> = {
+    sinh: 'Cục sinh Mệnh',
+    binhHoa: 'Mệnh Cục bình hòa',
+    duocSinh: 'Mệnh sinh Cục',
+    biKhac: 'Mệnh khắc Cục',
+    khac: 'Cục khắc Mệnh',
+  };
   const relTextMap: Record<typeof rel, string> = {
     sinh: `Cục sinh Mệnh (${ELEMENTS[cuc.element].name} sinh ${ELEMENTS[banMenh.element].name}) — hoàn cảnh bên ngoài thuận lợi, dễ gặp quý nhân nâng đỡ và có nhiều cơ hội phát triển.`,
     binhHoa: `Cục và Mệnh bình hòa (cùng hành ${ELEMENTS[banMenh.element].name}) — nhịp sống ổn định, dễ hòa nhập với môi trường xung quanh.`,
@@ -544,7 +853,7 @@ export function calculateTuVi(input: TuViInput): TuViChart {
       ? menhMajors.map((s) => `${s.name} (${s.brightness}): ${MAJOR_STAR_DESC[s.name]}`).join(' ')
       : `Cung Mệnh Vô Chính Diệu tại ${menhPalace.chi} — người linh hoạt, dễ thích nghi; cần mượn chính tinh từ cung đối diện Thiên Di (${palaces[mod12(menhChiIndex + 6)].stars.filter((s) => s.category === 'chinh').map((s) => s.name).join(', ') || 'không có'}) để luận đoán sâu hơn.`;
 
-  const thanSummary = `Cung Thân cư ${thanPalace.palaceName} (tại ${thanPalace.chi}). Sau tuổi 30, trọng tâm cuộc sống và sự trưởng thành của bạn gắn liền với lĩnh vực ${thanPalace.palaceName.toLowerCase()}.`;
+  const thanSummary = `Thân cư ${thanPalace.palaceName} (tại ${thanPalace.chi}). Sau tuổi 30, trọng tâm cuộc sống gắn liền với lĩnh vực ${thanPalace.palaceName.toLowerCase()}.`;
 
   const taiPalace = palaces.find((p) => p.palaceName === 'Tài Bạch')!;
   const quanPalace = palaces.find((p) => p.palaceName === 'Quan Lộc')!;
@@ -562,9 +871,12 @@ export function calculateTuVi(input: TuViInput): TuViChart {
       : 'Nên chú trọng sự thấu hiểu, chia sẻ thẳng thắn để giữ gìn bền vững.'
   }`;
 
-  const amDuongNote = isClockwise
-    ? `${amDuong} thuận lý — Đại Vận đi thuận chiều kim đồng hồ, bắt đầu từ ${cuc.number} tuổi.`
-    : `${amDuong} nghịch lý — Đại Vận đi nghịch chiều kim đồng hồ, bắt đầu từ ${cuc.number} tuổi.`;
+  const menhIsYang = menhChiIndex % 2 === 0;
+  const amDuongThuanLy = isYangYear === menhIsYang;
+  const amDuongShort = amDuongThuanLy ? 'Âm Dương thuận lý' : 'Âm Dương nghịch lý';
+  const daiVanDirShort = isClockwise ? 'Đại vận thuận' : 'Đại vận nghịch';
+
+  const amDuongNote = `${amDuong} · ${amDuongShort} · ${daiVanDirShort} (khởi từ ${cuc.number} tuổi).`;
 
   return {
     input,
@@ -573,14 +885,27 @@ export function calculateTuVi(input: TuViInput): TuViChart {
     monthCanChi,
     dayCanChi,
     hourCanChi,
+    baziPillars,
+    viewYear,
+    viewYearCanChi,
+    viewAge,
     amDuong,
+    amDuongShort,
+    daiVanDirShort,
+    menhCucShort: relShortMap[rel],
     banMenh,
     cuc,
     menhChiIndex,
     thanChiIndex,
+    activeDaiVanChiIndex,
+    luuNienChiIndex,
+    tieuHanChiIndex,
+    tuanPair,
+    trietPair,
     palaces,
     tuHoaMap,
     cachCuc,
+    batTrach,
     overview: {
       menhCucRelation: relTextMap[rel],
       amDuongNote,
@@ -734,7 +1059,10 @@ export function getPalaceCommentary(palace: Palace, allPalaces: Palace[]): strin
     lines.push(`Cát tinh trợ lực: ${cats.map((s) => s.name).join(', ')}.`);
   }
   if (sats.length > 0) {
-    lines.push(`Sát tinh cần lưu ý: ${sats.map((s) => s.name).join(', ')} (tăng tính đột biến hoặc áp lực, cần tiết chế và chuẩn bị phương án dự phòng).`);
+    lines.push(`Sát tinh cần lưu ý: ${sats.map((s) => s.name).join(', ')}.`);
+  }
+  if (palace.luuStars.length > 0) {
+    lines.push(`Lưu tinh năm xem: ${palace.luuStars.join(', ')}.`);
   }
   if (palace.hasTuan || palace.hasTriet) {
     const markers = [palace.hasTuan ? 'Tuần' : '', palace.hasTriet ? 'Triệt' : ''].filter(Boolean).join(' & ');
@@ -749,4 +1077,3 @@ export function getRelatedPalaceIndices(chiIndex: number): { tamHop: number[]; x
     xungChieu: mod12(chiIndex + 6),
   };
 }
-

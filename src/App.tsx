@@ -8,6 +8,7 @@ import type { TuViInput } from './engines/tuvi';
 import type { BaziInput } from './engines/bazi';
 import type { DivinationResult } from './engines/iching';
 import { type AiSettings, loadAiSettings, saveAiSettings } from './services/gemini';
+import { type ContactSettings, loadContactSettings, saveContactSettings } from './services/contact';
 
 type ActiveTab = 'tuvi' | 'bazi' | 'timing' | 'iching';
 
@@ -54,9 +55,11 @@ export function App() {
   const [baziInput, setBaziInput] = useState<BaziInput>(DEFAULT_BAZI);
   const [loadedIChing, setLoadedIChing] = useState<DivinationResult | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [aiModalOpen, setAiModalOpen] = useState(false);
+  const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [aiSettings, setAiSettings] = useState<AiSettings>(() => loadAiSettings());
   const [aiDraft, setAiDraft] = useState<AiSettings>(() => loadAiSettings());
+  const [contactSettings, setContactSettings] = useState<ContactSettings>(() => loadContactSettings());
+  const [contactDraft, setContactDraft] = useState<ContactSettings>(() => loadContactSettings());
   const [toast, setToast] = useState<string | null>(null);
   const [history, setHistory] = useState<SavedEntry[]>(() => {
     try {
@@ -136,17 +139,20 @@ export function App() {
     setHistory((prev) => prev.filter((item) => item.id !== id));
   };
 
-  const openAiSettingsModal = () => {
+  const openSettingsModal = () => {
     setAiDraft(aiSettings);
-    setAiModalOpen(true);
+    setContactDraft(contactSettings);
+    setSettingsModalOpen(true);
   };
 
-  const handleSaveAiSettings = (e: React.FormEvent) => {
+  const handleSaveSettings = (e: React.FormEvent) => {
     e.preventDefault();
     setAiSettings(aiDraft);
     saveAiSettings(aiDraft);
-    setAiModalOpen(false);
-    showToast('Đã lưu cài đặt AI');
+    setContactSettings(contactDraft);
+    saveContactSettings(contactDraft);
+    setSettingsModalOpen(false);
+    showToast('Đã lưu cài đặt trên thiết bị');
   };
 
   const aiConnected = Boolean(aiSettings.workerUrl.trim() && aiSettings.passcode.trim());
@@ -184,10 +190,10 @@ export function App() {
               id="open-ai-settings-btn"
               type="button"
               className="btn btn-secondary btn-sm"
-              onClick={openAiSettingsModal}
+              onClick={openSettingsModal}
             >
               <Settings size={14} />
-              <span className="btn-label-hide-xs">Cài đặt AI</span>
+              <span className="btn-label-hide-xs">Cài đặt</span>
               <span
                 className="status-dot"
                 style={{ background: aiConnected ? 'var(--el-moc)' : 'var(--accent-ochre)' }}
@@ -214,7 +220,8 @@ export function App() {
             onChangeInput={handleTuViChange}
             onSaveHistory={(label, payload) => handleSave('tuvi', label, payload)}
             aiSettings={aiSettings}
-            onOpenSettings={openAiSettingsModal}
+            contactSettings={contactSettings}
+            onOpenSettings={openSettingsModal}
           />
         )}
         {activeTab === 'bazi' && (
@@ -223,7 +230,7 @@ export function App() {
             onChangeInput={handleBaziChange}
             onSaveHistory={(label, payload) => handleSave('bazi', label, payload)}
             aiSettings={aiSettings}
-            onOpenSettings={openAiSettingsModal}
+            onOpenSettings={openSettingsModal}
           />
         )}
         {activeTab === 'timing' && (
@@ -231,7 +238,7 @@ export function App() {
             tuviInput={tuviInput}
             baziInput={baziInput}
             aiSettings={aiSettings}
-            onOpenSettings={openAiSettingsModal}
+            onOpenSettings={openSettingsModal}
           />
         )}
         {activeTab === 'iching' && (
@@ -239,7 +246,7 @@ export function App() {
             loadedResult={loadedIChing}
             onSaveHistory={(label, payload) => handleSave('iching', label, payload)}
             aiSettings={aiSettings}
-            onOpenSettings={openAiSettingsModal}
+            onOpenSettings={openSettingsModal}
           />
         )}
       </main>
@@ -265,22 +272,61 @@ export function App() {
         </div>
       )}
 
-      {aiModalOpen && (
-        <div className="modal-backdrop" onClick={() => setAiModalOpen(false)}>
-          <div className="modal-panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Cài đặt AI">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.9rem' }}>
-              <h3>Cài Đặt AI</h3>
+      {settingsModalOpen && (
+        <div className="modal-backdrop" onClick={() => setSettingsModalOpen(false)}>
+          <div className="modal-panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Cài đặt">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.85rem' }}>
+              <h3>Cài Đặt</h3>
               <button
                 id="close-ai-settings-btn"
                 type="button"
                 className="btn btn-ghost btn-sm"
-                onClick={() => setAiModalOpen(false)}
+                onClick={() => setSettingsModalOpen(false)}
               >
                 <X size={16} />
               </button>
             </div>
 
-            <form onSubmit={handleSaveAiSettings} style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+            <form onSubmit={handleSaveSettings} style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+              <div className="settings-group-title">Thông tin liên hệ hiển thị trên lá số (lưu cục bộ)</div>
+              <div className="field">
+                <label htmlFor="contact-name">Tên tư vấn</label>
+                <input
+                  id="contact-name"
+                  type="text"
+                  value={contactDraft.name}
+                  onChange={(e) => setContactDraft({ ...contactDraft, name: e.target.value })}
+                  placeholder="Nhập tên hiển thị..."
+                />
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.65rem' }}>
+                <div className="field">
+                  <label htmlFor="contact-phone">Số điện thoại</label>
+                  <input
+                    id="contact-phone"
+                    type="tel"
+                    value={contactDraft.phone}
+                    onChange={(e) => setContactDraft({ ...contactDraft, phone: e.target.value })}
+                    placeholder="Số điện thoại..."
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="contact-email">Email</label>
+                  <input
+                    id="contact-email"
+                    type="email"
+                    value={contactDraft.email}
+                    onChange={(e) => setContactDraft({ ...contactDraft, email: e.target.value })}
+                    placeholder="Email..."
+                  />
+                </div>
+              </div>
+
+              <div className="settings-group-title" style={{ marginTop: '0.35rem' }}>
+                Kết nối AI
+              </div>
+
               <div className="field">
                 <label htmlFor="ai-worker-url">Endpoint URL</label>
                 <input
@@ -317,8 +363,8 @@ export function App() {
                 </select>
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '0.35rem' }}>
-                <button type="button" className="btn btn-secondary" onClick={() => setAiModalOpen(false)}>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '0.25rem' }}>
+                <button type="button" className="btn btn-secondary" onClick={() => setSettingsModalOpen(false)}>
                   Hủy
                 </button>
                 <button id="save-ai-settings-btn" type="submit" className="btn btn-primary">
