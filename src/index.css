@@ -2071,24 +2071,24 @@ select:focus-visible,
   }
 
   .tv-pname {
-    font-size: 8.2px;
+    font-size: 7px;
   }
 
   .tv-age-tag {
-    font-size: 6.2px;
+    font-size: 5.6px;
   }
 
   .tv-majors {
-    margin: 0 0 2.5px;
+    margin: 0 0 2px;
   }
 
   .tv-major-item {
-    font-size: 7.8px;
-    line-height: 1.2;
+    font-size: 6.8px;
+    line-height: 1.18;
   }
 
   .tv-bright-sup {
-    font-size: 5px;
+    font-size: 4.5px;
     margin-left: 1.5px;
     padding: 0 1.5px;
   }

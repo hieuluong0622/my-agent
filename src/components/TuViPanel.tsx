@@ -263,12 +263,7 @@ export const TuViPanel: React.FC<TuViPanelProps> = ({
   const badRight = chart.batTrach.badDirections.slice(2, 4);
 
   const formatPalaceHeader = (p: Palace) => {
-    const base =
-      p.palaceName === 'Phu Thê'
-        ? chart.input.gender === 'nam'
-          ? 'THÊ'
-          : 'PHU'
-        : p.palaceName.toUpperCase();
+    const base = p.palaceName.toUpperCase();
     if (p.isMenh && p.isThan) return 'MỆNH/THÂN';
     if (p.isThan) {
       const compact =
