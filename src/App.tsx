@@ -341,9 +341,10 @@ export function App() {
                   value={aiDraft.model}
                   onChange={(e) => setAiDraft({ ...aiDraft, model: e.target.value as AiSettings['model'] })}
                 >
-                  <option value="gemini-2.5-flash">gemini-2.5-flash (Nhanh · Tối ưu Free Tier)</option>
-                  <option value="gemini-2.5-pro">gemini-2.5-pro (Phân tích sâu nhất)</option>
-                  <option value="gemini-2.0-flash">gemini-2.0-flash (Nhẹ · Ổn định)</option>
+                  <option value="gemini-3.5-flash">gemini-3.5-flash (Khuyên dùng · Nhanh &amp; sâu)</option>
+                  <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Siêu nhanh · Free Tier cao)</option>
+                  <option value="gemini-flash-latest">gemini-flash-latest (Tự động bản Flash mới nhất)</option>
+                  <option value="gemini-3.1-pro-preview">gemini-3.1-pro-preview (Chuyên sâu · Gói trả phí)</option>
                 </select>
               </div>
 

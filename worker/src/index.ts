@@ -33,9 +33,10 @@ NGUYÊN TẮC BẮT BUỘC:
 5. Trình bày gọn gàng bằng Markdown với các tiêu đề ngắn (##, ###) và gạch đầu dòng dễ đọc.`;
 
 const ALLOWED_MODELS = new Set([
-  'gemini-2.5-flash',
-  'gemini-2.5-pro',
-  'gemini-2.0-flash',
+  'gemini-3.5-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-flash-latest',
+  'gemini-3.1-pro-preview',
 ]);
 
 // Lightweight per-isolate rate limiter (20 requests / 5 min per IP)
@@ -123,7 +124,7 @@ export default {
     const chosenModel =
       body.model && ALLOWED_MODELS.has(body.model)
         ? body.model
-        : env.DEFAULT_MODEL || 'gemini-2.5-flash';
+        : env.DEFAULT_MODEL || 'gemini-3.5-flash';
 
     const modeTitle: Record<AnalyzeRequest['mode'], string> = {
       timing: 'ĐỐI CHIẾU ỨNG KỲ 5 TẦNG (TỬ VI NAM-BẮC PHÁI + BÁT TỰ)',
@@ -175,11 +176,13 @@ export default {
     }
 
     const data = (await geminiResp.json()) as {
-      candidates?: { content?: { parts?: { text?: string }[] } }[];
+      candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
     };
     const text =
-      data.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('\n') ||
-      'Không nhận được nội dung phản hồi từ Gemini.';
+      data.candidates?.[0]?.content?.parts
+        ?.filter((p) => !p.thought && p.text)
+        .map((p) => p.text || '')
+        .join('\n') || 'Không nhận được nội dung phản hồi từ Gemini.';
 
     return Response.json({ text, model: chosenModel }, { status: 200, headers: corsHeaders });
   },

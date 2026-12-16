@@ -2,25 +2,49 @@
  * Frontend client for calling the user's Cloudflare Worker Gemini Proxy
  */
 
+export type GeminiModelId =
+  | 'gemini-3.5-flash'
+  | 'gemini-3.5-flash-lite'
+  | 'gemini-flash-latest'
+  | 'gemini-3.1-pro-preview';
+
 export interface AiSettings {
   workerUrl: string;
   passcode: string;
-  model: 'gemini-2.5-flash' | 'gemini-2.5-pro' | 'gemini-2.0-flash';
+  model: GeminiModelId;
 }
 
 const AI_SETTINGS_KEY = 'huyen-hoc-ai-settings-v1';
 
+const VALID_MODELS: GeminiModelId[] = [
+  'gemini-3.5-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-flash-latest',
+  'gemini-3.1-pro-preview',
+];
+
+export const DEFAULT_WORKER_URL = 'https://huyen-hoc-gemini-proxy.hieuluong220600.workers.dev';
+
 export const DEFAULT_AI_SETTINGS: AiSettings = {
-  workerUrl: '',
+  workerUrl: DEFAULT_WORKER_URL,
   passcode: '',
-  model: 'gemini-2.5-flash',
+  model: 'gemini-3.5-flash',
 };
 
 export function loadAiSettings(): AiSettings {
   try {
     const raw = localStorage.getItem(AI_SETTINGS_KEY);
     if (!raw) return DEFAULT_AI_SETTINGS;
-    return { ...DEFAULT_AI_SETTINGS, ...(JSON.parse(raw) as Partial<AiSettings>) };
+    const parsed = JSON.parse(raw) as Partial<AiSettings>;
+    const model =
+      parsed.model && VALID_MODELS.includes(parsed.model as GeminiModelId)
+        ? (parsed.model as GeminiModelId)
+        : DEFAULT_AI_SETTINGS.model;
+    return {
+      workerUrl: parsed.workerUrl?.trim() || DEFAULT_WORKER_URL,
+      passcode: parsed.passcode || '',
+      model,
+    };
   } catch {
     return DEFAULT_AI_SETTINGS;
   }
