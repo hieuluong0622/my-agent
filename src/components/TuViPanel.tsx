@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { toPng } from 'html-to-image';
+import html2canvas from 'html2canvas';
 import {
   BookmarkPlus,
   Check,
@@ -13,6 +13,7 @@ import {
   Printer,
   Sparkles,
   User,
+  X,
 } from 'lucide-react';
 import { type ElementKey, HOUR_LABELS } from '../engines/lunar';
 import {
@@ -88,6 +89,7 @@ export const TuViPanel: React.FC<TuViPanelProps> = ({
   const [selectedChi, setSelectedChi] = useState<number | null>(null);
   const [showPhiHoa, setShowPhiHoa] = useState<boolean>(false);
   const [exporting, setExporting] = useState<boolean>(false);
+  const [exportedPng, setExportedPng] = useState<{ url: string; filename: string } | null>(null);
   const [copiedSummary, setCopiedSummary] = useState<boolean>(false);
   const sheetRef = useRef<HTMLDivElement | null>(null);
 
@@ -156,34 +158,65 @@ export const TuViPanel: React.FC<TuViPanelProps> = ({
     setSelectedChi(null);
   };
 
+  const triggerFileDownload = (url: string, filename: string) => {
+    const a = document.createElement('a');
+    a.download = filename;
+    a.href = url;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  };
+
   const handleDownloadPng = async () => {
     const node = sheetRef.current;
     if (!node || exporting) return;
     setExporting(true);
+    let wrapper: HTMLDivElement | null = null;
     try {
+      if (document.fonts && document.fonts.ready) {
+        await document.fonts.ready;
+      }
+
       const clone = node.cloneNode(true) as HTMLDivElement;
       clone.classList.add('tv-export-snapshot');
+      clone.style.width = '920px';
+      clone.style.maxWidth = '920px';
+      clone.style.margin = '0';
       clone.querySelectorAll('.is-selected, .is-tamhop, .is-xungchieu').forEach((el) => {
         el.classList.remove('is-selected', 'is-tamhop', 'is-xungchieu');
       });
 
-      const wrapper = document.createElement('div');
-      wrapper.style.position = 'fixed';
-      wrapper.style.left = '-99999px';
+      wrapper = document.createElement('div');
+      wrapper.style.position = 'absolute';
+      wrapper.style.left = '0';
       wrapper.style.top = '0';
-      wrapper.style.width = '920px';
-      wrapper.style.background = '#ffffff';
+      wrapper.style.width = '948px';
       wrapper.style.padding = '14px';
+      wrapper.style.background = '#ffffff';
+      wrapper.style.zIndex = '-1';
+      wrapper.style.pointerEvents = 'none';
       wrapper.appendChild(clone);
       document.body.appendChild(wrapper);
 
-      await new Promise((r) => setTimeout(r, 60));
-      const dataUrl = await toPng(wrapper, {
-        pixelRatio: 2.4,
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+
+      const captureW = wrapper.offsetWidth;
+      const captureH = wrapper.scrollHeight;
+
+      const canvas = await html2canvas(wrapper, {
         backgroundColor: '#ffffff',
-        cacheBust: true,
+        scale: 2,
+        useCORS: true,
+        logging: false,
+        x: 0,
+        y: 0,
+        scrollX: 0,
+        scrollY: 0,
+        width: captureW,
+        height: captureH,
+        windowWidth: 1200,
+        windowHeight: captureH + 100,
       });
-      document.body.removeChild(wrapper);
 
       const safeName = chart.input.name
         .replace(/[đĐ]/g, 'd')
@@ -192,12 +225,15 @@ export const TuViPanel: React.FC<TuViPanelProps> = ({
         .replace(/[^a-zA-Z0-9]+/g, '-')
         .replace(/^-|-$/g, '')
         .toLowerCase();
-      const a = document.createElement('a');
-      a.download = `la-so-tu-vi-${safeName || 'duong-so'}-${chart.viewYear}.png`;
-      a.href = dataUrl;
-      a.click();
+      const filename = `la-so-tu-vi-${safeName || 'duong-so'}-${chart.viewYear}.png`;
+      const dataUrl = canvas.toDataURL('image/png');
+
+      setExportedPng({ url: dataUrl, filename });
     } catch {
     } finally {
+      if (wrapper && wrapper.parentNode) {
+        wrapper.parentNode.removeChild(wrapper);
+      }
       setExporting(false);
     }
   };
@@ -885,6 +921,48 @@ export const TuViPanel: React.FC<TuViPanelProps> = ({
         aiSettings={aiSettings}
         onOpenSettings={onOpenSettings}
       />
+
+      {exportedPng && (
+        <div className="modal-backdrop" onClick={() => setExportedPng(null)}>
+          <div
+            className="modal-panel tv-png-modal"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-label="Ảnh lá số PNG"
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.65rem' }}>
+              <h3>Ảnh Lá Số PNG</h3>
+              <button
+                id="close-png-preview-btn"
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setExportedPng(null)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="tv-png-preview-wrap">
+              <img id="exported-chart-img" src={exportedPng.url} alt="Ảnh lá số Tử Vi" />
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.75rem' }}>
+              <span style={{ fontSize: '0.76rem', color: 'var(--ink-secondary)' }}>
+                Trên điện thoại: có thể nhấn giữ vào ảnh để Lưu vào Thư viện ảnh.
+              </span>
+              <button
+                id="confirm-download-png-btn"
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => triggerFileDownload(exportedPng.url, exportedPng.filename)}
+              >
+                <Download size={14} />
+                Tải file PNG
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 };

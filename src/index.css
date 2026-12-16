@@ -2480,3 +2480,30 @@ html,
 .tv-export-snapshot .tv-cell {
   padding-bottom: 9px !important;
 }
+
+.app-shell {
+  position: relative;
+  z-index: 1;
+  background-color: var(--bg-paper);
+}
+
+.tv-png-modal {
+  width: min(760px, 95vw);
+}
+
+.tv-png-preview-wrap {
+  max-height: 70dvh;
+  overflow: auto;
+  border: 1px solid var(--border-hairline);
+  border-radius: 8px;
+  background: #ffffff;
+  padding: 6px;
+  text-align: center;
+}
+
+.tv-png-preview-wrap img {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: 0 auto;
+}
