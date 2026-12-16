@@ -11,6 +11,89 @@ interface AiAnalysisBoxProps {
   onOpenSettings: () => void;
 }
 
+/** Lightweight safe Markdown renderer for headings, bold, and bullet lists */
+function renderInline(text: string): React.ReactNode[] {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, i) => {
+    if (part.startsWith('**') && part.endsWith('**')) {
+      return <strong key={i}>{part.slice(2, -2)}</strong>;
+    }
+    return <React.Fragment key={i}>{part}</React.Fragment>;
+  });
+}
+
+const MarkdownView: React.FC<{ content: string }> = ({ content }) => {
+  const lines = content.split('\n');
+  const blocks: React.ReactNode[] = [];
+  let listItems: string[] = [];
+
+  const flushList = (keyPrefix: number) => {
+    if (listItems.length > 0) {
+      blocks.push(
+        <ul key={`ul-${keyPrefix}`} className="ai-md-list">
+          {listItems.map((item, idx) => (
+            <li key={idx}>{renderInline(item)}</li>
+          ))}
+        </ul>
+      );
+      listItems = [];
+    }
+  };
+
+  lines.forEach((rawLine, idx) => {
+    const line = rawLine.trim();
+    if (!line) {
+      flushList(idx);
+      return;
+    }
+    if (line.startsWith('### ')) {
+      flushList(idx);
+      blocks.push(
+        <h4 key={`h4-${idx}`} className="ai-md-h4">
+          {renderInline(line.slice(4))}
+        </h4>
+      );
+      return;
+    }
+    if (line.startsWith('## ')) {
+      flushList(idx);
+      blocks.push(
+        <h3 key={`h3-${idx}`} className="ai-md-h3">
+          {renderInline(line.slice(3))}
+        </h3>
+      );
+      return;
+    }
+    if (line.startsWith('# ')) {
+      flushList(idx);
+      blocks.push(
+        <h3 key={`h2-${idx}`} className="ai-md-h3">
+          {renderInline(line.slice(2))}
+        </h3>
+      );
+      return;
+    }
+    if (line === '---' || line === '***') {
+      flushList(idx);
+      blocks.push(<hr key={`hr-${idx}`} className="ai-md-hr" />);
+      return;
+    }
+    if (/^[-*]\s+/.test(line)) {
+      listItems.push(line.replace(/^[-*]\s+/, ''));
+      return;
+    }
+    flushList(idx);
+    blocks.push(
+      <p key={`p-${idx}`} className="ai-md-p">
+        {renderInline(line)}
+      </p>
+    );
+  });
+
+  flushList(lines.length);
+  return <div className="ai-md-content">{blocks}</div>;
+};
+
 export const AiAnalysisBox: React.FC<AiAnalysisBoxProps> = ({
   mode,
   title,
@@ -55,7 +138,7 @@ export const AiAnalysisBox: React.FC<AiAnalysisBoxProps> = ({
         </h2>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
           <span className={`tag ${isConfigured ? 'tag-moc' : 'tag-ochre'}`}>
-            {isConfigured ? `Đã kết nối · ${aiSettings.model}` : 'Chưa cấu hình Worker'}
+            {isConfigured ? `Đã kết nối · ${aiSettings.model}` : 'Chưa nhập Passcode'}
           </span>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onOpenSettings}>
             <Settings size={14} />
@@ -66,7 +149,7 @@ export const AiAnalysisBox: React.FC<AiAnalysisBoxProps> = ({
 
       <div className="ai-controls">
         <div className="field" style={{ flex: 1 }}>
-          <label htmlFor={`ai-context-${mode}`}>Bối cảnh hoặc câu hỏi cụ thể (tùy chọn)</label>
+          <label htmlFor={`ai-context-${mode}`}>Bối cảnh, sự kiện quá khứ hoặc kế hoạch cần hỏi (tùy chọn)</label>
           <input
             id={`ai-context-${mode}`}
             type="text"
@@ -101,9 +184,9 @@ export const AiAnalysisBox: React.FC<AiAnalysisBoxProps> = ({
       {resultText && (
         <div className="ai-result-body">
           <div className="ai-result-meta">
-            Phân tích bởi <strong>{usedModel}</strong> dựa trên dữ liệu thuật toán chuẩn
+            Phân tích bởi <strong>{usedModel}</strong> theo phương pháp luận chuẩn Nam–Bắc Phái &amp; Tử Bình
           </div>
-          <div className="ai-result-text">{resultText}</div>
+          <MarkdownView content={resultText} />
         </div>
       )}
     </div>

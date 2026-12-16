@@ -101,17 +101,44 @@ export const TimingPanel: React.FC<TimingPanelProps> = ({
     };
   }, [tuviTiming.tone, baziTiming.tone]);
 
-  // Compact JSON payload for Gemini
-  const aiPayload = useMemo(
-    () => ({
+  // Rich 5-layer JSON payload for Gemini (Thể + Dụng + Ứng Kỳ across all layers)
+  const aiPayload = useMemo(() => {
+    const formatPalaceDetail = (p: typeof tuviTiming.daiVanPalace) => ({
+      cung: `${p.palaceName} (${p.can} ${p.chi})`,
+      chinhTinh: p.stars
+        .filter((s) => s.category === 'chinh')
+        .map((s) => `${s.name}(${s.brightness}${s.tuHoa ? `,H.${s.tuHoa}` : ''})`),
+      catTinh: p.stars.filter((s) => s.category === 'cat').map((s) => s.name),
+      satTinh: p.stars.filter((s) => s.category === 'sat').map((s) => s.name),
+      tuanTriet: [p.hasTuan ? 'Tuần' : '', p.hasTriet ? 'Triệt' : ''].filter(Boolean),
+    });
+
+    const formatPhiHoa = (links: typeof tuviTiming.luuNhatPhiHoa) =>
+      links.map(
+        (l) =>
+          `Hóa ${l.hoaType} (${l.starName}) → ${l.toPalaceName} (${l.toChi})${
+            l.selfType === 'lyTam'
+              ? ' [Tự Hóa Ly Tâm]'
+              : l.selfType === 'huongTam'
+                ? ' [Tự Hóa Hướng Tâm]'
+                : ''
+          }`
+      );
+
+    return {
       duongSo: {
         hoTen: tuviInput.name,
         gioiTinh: tuviInput.gender,
         ngaySinhDuongLich: `${tuviInput.day}/${tuviInput.month}/${tuviInput.year}`,
         ngaySinhAmLich: `${tuviChart.lunar.day}/${tuviChart.lunar.month}/${tuviChart.lunar.year}`,
+        tietKhiSinh: baziChart.solarTerm,
+        amDuong: tuviChart.amDuong,
         banMenh: tuviChart.banMenh.name,
         cuc: tuviChart.cuc.name,
-        nhatChu: `${baziChart.dayMaster.can} (${baziChart.dayMaster.yinYang} ${ELEMENTS[baziChart.dayMaster.element].name}) — ${baziChart.strength.level}`,
+        cachCucNamPhai: tuviChart.cachCuc.map((c) => c.name),
+        tuTruGoc: baziChart.pillars.map((p) => `${p.title}: ${p.canChi.label} (${p.canTenGod})`),
+        hinhXungHopHaiBanMenh: baziChart.natalRelations.map((r) => `${r.type}: ${r.label}`),
+        nhatChu: `${baziChart.dayMaster.can} (${baziChart.dayMaster.yinYang} ${ELEMENTS[baziChart.dayMaster.element].name}) — ${baziChart.strength.level} (${baziChart.strength.supportRatio}%)`,
         dungThan: baziChart.dungThan.dung.map((e) => ELEMENTS[e].name),
         kyThan: baziChart.dungThan.ky.map((e) => ELEMENTS[e].name),
       },
@@ -120,31 +147,45 @@ export const TimingPanel: React.FC<TimingPanelProps> = ({
         amLich: `${tuviTiming.targetLunar.day}/${tuviTiming.targetLunar.month}/${tuviTiming.targetLunar.year}`,
         tietKhi: baziTiming.solarTerm,
         canChiNgay: baziTiming.luuNhat.canChi.label,
+        laQuaKhuHayTuongLai:
+          parsed.dateObj.getTime() < new Date().setHours(0, 0, 0, 0)
+            ? 'Ngày trong quá khứ'
+            : parsed.dateObj.getTime() > new Date().setHours(23, 59, 59, 999)
+              ? 'Ngày trong tương lai'
+              : 'Hôm nay',
       },
       tuVi5Tang: {
         tuoiAm: tuviTiming.age,
-        daiVan: `${tuviTiming.daiVanPalace.palaceName} (${tuviTiming.daiVanPalace.can} ${tuviTiming.daiVanPalace.chi}, ${tuviTiming.daiVanPalace.daiVan}-${tuviTiming.daiVanPalace.daiVan + 9} tuổi)`,
-        luuNien: `${tuviTiming.luuNienPalace.palaceName} (${tuviTiming.targetYearCanChi.label})`,
-        luuNguyet: `${tuviTiming.luuNguyetPalace.palaceName} (${tuviTiming.luuNguyetPalace.can} ${tuviTiming.luuNguyetPalace.chi})`,
-        luuNhat: `${tuviTiming.luuNhatPalace.palaceName} (${tuviTiming.luuNhatPalace.can} ${tuviTiming.luuNhatPalace.chi})`,
-        chinhTinhLuuNhat: tuviTiming.luuNhatPalace.stars.filter((s) => s.category === 'chinh').map((s) => `${s.name}(${s.brightness})`),
-        luuNhatPhiTuHoa: tuviTiming.luuNhatPhiHoa.map((l) => `Hóa ${l.hoaType} (${l.starName}) → ${l.toPalaceName}`),
+        daiVan: {
+          ...formatPalaceDetail(tuviTiming.daiVanPalace),
+          khoangTuoi: `${tuviTiming.daiVanPalace.daiVan}-${tuviTiming.daiVanPalace.daiVan + 9} tuổi`,
+          phiTuHoa: formatPhiHoa(tuviTiming.daiVanPhiHoa),
+        },
+        luuNien: {
+          ...formatPalaceDetail(tuviTiming.luuNienPalace),
+          namCanChi: tuviTiming.targetYearCanChi.label,
+          phiTuHoa: formatPhiHoa(tuviTiming.luuNienPhiHoa),
+        },
+        luuNguyet: formatPalaceDetail(tuviTiming.luuNguyetPalace),
+        luuNhat: {
+          ...formatPalaceDetail(tuviTiming.luuNhatPalace),
+          phiTuHoa: formatPhiHoa(tuviTiming.luuNhatPhiHoa),
+        },
         diemKichHoat: tuviTiming.activations,
-        trangThai: tuviTiming.tone,
+        trangThaiSoBo: tuviTiming.tone,
       },
       batTu5Tang: {
         daiVan: baziTiming.daiVan ? `${baziTiming.daiVan.canChi.label} (${baziTiming.daiVan.canTenGod})` : 'Chưa nhập vận',
         luuNien: `${baziTiming.luuNien.canChi.label} (${baziTiming.luuNien.tenGod})`,
         luuNguyet: `${baziTiming.luuNguyet.canChi.label} (${baziTiming.luuNguyet.tenGod})`,
         luuNhat: `${baziTiming.luuNhat.canChi.label} (${baziTiming.luuNhat.tenGod})`,
-        vaiTroNguHanh: { can: baziTiming.canRole, chi: baziTiming.chiRole },
+        vaiTroNguHanhLuuNhat: { can: baziTiming.canRole, chi: baziTiming.chiRole },
         tuongTacXungHopHinhHai: baziTiming.interactions.map((i) => `${i.type}: ${i.label}`),
-        trangThai: baziTiming.tone,
+        trangThaiSoBo: baziTiming.tone,
       },
       doiChieuCheo: consensus.label,
-    }),
-    [tuviInput, tuviChart, baziChart, tuviTiming, baziTiming, consensus.label]
-  );
+    };
+  }, [tuviInput, tuviChart, baziChart, tuviTiming, baziTiming, consensus.label, parsed.dateObj]);
 
   return (
     <section aria-label="Tra cứu ứng kỳ 5 tầng quá khứ và tương lai">

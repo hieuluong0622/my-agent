@@ -1180,3 +1180,48 @@ button, input, select {
     grid-column: 1 / -1;
   }
 }
+
+/* Markdown typography inside Gemini AI output */
+.ai-md-content {
+  font-size: 0.91rem;
+  line-height: 1.72;
+  color: var(--ink-primary);
+}
+
+.ai-md-h3 {
+  font-family: var(--font-serif);
+  font-size: 1.02rem;
+  color: var(--accent-vermilion);
+  margin: 1rem 0 0.4rem;
+  padding-bottom: 0.25rem;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.ai-md-h3:first-child {
+  margin-top: 0.15rem;
+}
+
+.ai-md-h4 {
+  font-family: var(--font-serif);
+  font-size: 0.94rem;
+  color: var(--ink-primary);
+  margin: 0.75rem 0 0.3rem;
+}
+
+.ai-md-p {
+  margin: 0.35rem 0 0.55rem;
+}
+
+.ai-md-list {
+  margin: 0.3rem 0 0.65rem;
+  padding-left: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.ai-md-hr {
+  border: none;
+  border-top: 1px dashed var(--border-hairline);
+  margin: 0.85rem 0;
+}

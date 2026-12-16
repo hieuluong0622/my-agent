@@ -451,13 +451,27 @@ export const IChingPanel: React.FC<IChingPanelProps> = ({
           <AiAnalysisBox
             mode="iching"
             title="Luận Giải Sâu Quẻ Dịch Với Gemini AI"
-            placeholder="VD: Phân tích chi tiết Hào Động và lời khuyên hành động cho câu hỏi trên..."
+            placeholder="VD: Phân tích chi tiết Thể–Dụng Ngũ Hành, Hào Động và lời khuyên hành động..."
             chartData={{
               cauHoi: result.question,
               phuongPhap: result.method,
-              queChu: `#${result.primary.number} ${result.primary.name} (${result.primary.hanzi})`,
-              queHo: `#${result.nuclear.number} ${result.nuclear.name}`,
-              queBien: result.changed ? `#${result.changed.number} ${result.changed.name}` : 'Quẻ tĩnh',
+              queChu: {
+                ten: `#${result.primary.number} ${result.primary.name} (${result.primary.hanzi})`,
+                thuongQuai: `${result.primary.upperTrigram.name} (${result.primary.upperTrigram.nature}, hành ${result.primary.upperTrigram.element})`,
+                haQuai: `${result.primary.lowerTrigram.name} (${result.primary.lowerTrigram.nature}, hành ${result.primary.lowerTrigram.element})`,
+              },
+              queHo: {
+                ten: `#${result.nuclear.number} ${result.nuclear.name}`,
+                thuongQuai: `${result.nuclear.upperTrigram.name} (hành ${result.nuclear.upperTrigram.element})`,
+                haQuai: `${result.nuclear.lowerTrigram.name} (hành ${result.nuclear.lowerTrigram.element})`,
+              },
+              queBien: result.changed
+                ? {
+                    ten: `#${result.changed.number} ${result.changed.name}`,
+                    thuongQuai: `${result.changed.upperTrigram.name} (hành ${result.changed.upperTrigram.element})`,
+                    haQuai: `${result.changed.lowerTrigram.name} (hành ${result.changed.lowerTrigram.element})`,
+                  }
+                : 'Quẻ tĩnh',
               haoDong: result.movingLines,
               cacHao: result.lines,
             }}
