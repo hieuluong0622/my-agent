@@ -1,25 +1,20 @@
-/**
- * Kinh Dịch (I Ching — 64 Quẻ & Gieo Quẻ Lục Hào / Mai Hoa) Engine
- * Complete 8 Trigrams and 64 King Wen Hexagrams with Vietnamese interpretation.
- */
-
 import { convertSolar2Lunar, getYearCanChi, hourToChiIndex, type ElementKey } from './lunar';
 
 export interface Trigram {
-  id: number;        // Tiên Thiên / Bát Quái index 0..7 (bits bottom-to-top: 1=Dương, 0=Âm)
-  bits: string;      // 3-char string bottom-to-top, e.g. '111' = Càn
+  id: number;
+  bits: string;
   name: string;
   hanzi: string;
   symbol: string;
-  nature: string;    // Thiên, Trạch, Hỏa, Lôi, Phong, Thủy, Sơn, Địa
+  nature: string;
   element: ElementKey;
 }
 
 export interface Hexagram {
-  number: number;      // King Wen 1..64
-  bits: string;        // 6-char string bottom-to-top (Hào 1 .. Hào 6)
-  name: string;        // e.g. Thuần Càn, Thủy Lôi Truân
-  shortName: string;   // e.g. Càn, Truân
+  number: number;
+  bits: string;
+  name: string;
+  shortName: string;
   hanzi: string;
   upperTrigram: Trigram;
   lowerTrigram: Trigram;
@@ -30,18 +25,17 @@ export interface Hexagram {
   financeAdvice: string;
 }
 
-// 6 = Lão Âm (động → Dương), 7 = Thiếu Dương (tĩnh), 8 = Thiếu Âm (tĩnh), 9 = Lão Dương (động → Âm)
 export type LineValue = 6 | 7 | 8 | 9;
 
 export interface DivinationResult {
   question: string;
   method: 'coins' | 'manual' | 'time';
   timestamp: string;
-  lines: LineValue[]; // index 0 = Hào 1 (bottom) .. index 5 = Hào 6 (top)
-  movingLines: number[]; // 1-indexed (1..6)
+  lines: LineValue[];
+  movingLines: number[];
   primary: Hexagram;
-  nuclear: Hexagram; // Quẻ Hổ (Hỗ Quái)
-  changed: Hexagram | null; // Quẻ Biến (Chi Quái)
+  nuclear: Hexagram;
+  changed: Hexagram | null;
   readingSummary: string;
 }
 
@@ -58,8 +52,6 @@ export const TRIGRAMS: Trigram[] = [
 
 const TRIGRAM_BY_BITS: Record<string, Trigram> = Object.fromEntries(TRIGRAMS.map((t) => [t.bits, t]));
 
-// Raw compact table of all 64 King Wen hexagrams:
-// [number, lowerBits, upperBits, name, shortName, hanzi, tendency, summary, work, love, finance]
 type RawHex = [
   number, string, string, string, string, string,
   Hexagram['tendency'], string, string, string, string
@@ -412,7 +404,6 @@ export function getHexagramByBits(bits: string): Hexagram {
 }
 
 export function tossThreeCoins(): { coins: [number, number, number]; value: LineValue } {
-  // 3 = Ngửa (Dương), 2 = Sấp (Âm)
   const c1 = Math.random() < 0.5 ? 2 : 3;
   const c2 = Math.random() < 0.5 ? 2 : 3;
   const c3 = Math.random() < 0.5 ? 2 : 3;
@@ -420,19 +411,16 @@ export function tossThreeCoins(): { coins: [number, number, number]; value: Line
 }
 
 export function castByTime(date: Date = new Date()): LineValue[] {
-  // Chuẩn Mai Hoa Dịch Số (Thiệu Khang Tiết):
-  // Dùng số Địa Chi năm Âm lịch (Tý=1..Hợi=12), Tháng Âm (1..12), Ngày Âm (1..30), Địa Chi giờ (Tý=1..Hợi=12)
   const lunar = convertSolar2Lunar(date.getDate(), date.getMonth() + 1, date.getFullYear(), 7);
-  const yearChiNum = getYearCanChi(lunar.year).chiIndex + 1; // 1..12
+  const yearChiNum = getYearCanChi(lunar.year).chiIndex + 1;
   const monthNum = lunar.month;
   const dayNum = lunar.day;
-  const hourChiNum = hourToChiIndex(date.getHours()) + 1; // 1..12
+  const hourChiNum = hourToChiIndex(date.getHours()) + 1;
 
   const upperRem = (yearChiNum + monthNum + dayNum) % 8;
   const lowerRem = (yearChiNum + monthNum + dayNum + hourChiNum) % 8;
-  const movingLine = ((yearChiNum + monthNum + dayNum + hourChiNum) % 6) || 6; // 1..6
+  const movingLine = ((yearChiNum + monthNum + dayNum + hourChiNum) % 6) || 6;
 
-  // Tiên Thiên Bát Quái: 1=Càn(0), 2=Đoài(1), ..., 7=Cấn(6), 8(0)=Khôn(7)
   const upperIdx = upperRem === 0 ? 7 : upperRem - 1;
   const lowerIdx = lowerRem === 0 ? 7 : lowerRem - 1;
 
@@ -455,7 +443,6 @@ export function analyzeDivination(
   const primaryBits = lines.map((v) => (v === 7 || v === 9 ? '1' : '0')).join('');
   const primary = getHexagramByBits(primaryBits);
 
-  // Quẻ Hổ (Hỗ Quái): lower = lines 2,3,4; upper = lines 3,4,5 (0-indexed: 1,2,3 and 2,3,4)
   const nuclearBits = primaryBits.slice(1, 4) + primaryBits.slice(2, 5);
   const nuclear = getHexagramByBits(nuclearBits);
 
@@ -497,3 +484,4 @@ export function analyzeDivination(
     readingSummary,
   };
 }
+

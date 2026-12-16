@@ -1,8 +1,3 @@
-/**
- * Vietnamese Lunar Calendar, Can Chi, 60 Hoa Giáp Nạp Âm, and Solar Terms Engine
- * Based on Hồ Ngọc Đức's astronomical algorithms for UTC+7 (Vietnam Standard Time).
- */
-
 export type ElementKey = 'moc' | 'hoa' | 'tho' | 'kim' | 'thuy';
 
 export interface ElementInfo {
@@ -262,7 +257,6 @@ export function convertSolar2Lunar(dd: number, mm: number, yy: number, timeZone 
 }
 
 export function getNapAm(canIndex: number, chiIndex: number): { name: string; element: ElementKey } {
-  // 60-cycle index from (canIndex, chiIndex) where canIndex % 2 === chiIndex % 2
   const idx = ((6 * canIndex - 5 * chiIndex) % 60 + 60) % 60;
   return NAP_AM_TABLE[Math.floor(idx / 2)];
 }
@@ -289,7 +283,6 @@ export function getYearCanChi(year: number): CanChi {
 }
 
 export function getMonthCanChi(yearCanIndex: number, monthOrderFromDan: number): CanChi {
-  // monthOrderFromDan: 1 = Dần, 2 = Mão, ..., 12 = Sửu
   const startCan = (yearCanIndex % 5) * 2 + 2;
   const canIndex = (startCan + (monthOrderFromDan - 1)) % 10;
   const chiIndex = (monthOrderFromDan + 1) % 12;
@@ -316,10 +309,6 @@ export function getSolarTermName(jd: number, hour = 12, timeZone = 7): string {
   return SOLAR_TERMS_24[idx];
 }
 
-/**
- * Finds the exact Julian Day (fractional, UTC) when the Sun reaches a target longitude (degrees)
- * near an initial guess jdnGuess.
- */
 export function findSolarTermJD(targetDeg: number, jdnGuess: number): number {
   let jd = jdnGuess;
   for (let i = 0; i < 8; i++) {
@@ -333,11 +322,6 @@ export function findSolarTermJD(targetDeg: number, jdnGuess: number): number {
   return jd;
 }
 
-/**
- * Exact Solar-Term Year and Month (for Bát Tự / Tứ Trụ).
- * Year changes at Lập Xuân (Sun longitude = 315°).
- * Month changes at the 12 Tiết (315°, 345°, 15°, 45°, 75°, 105°, 135°, 165°, 195°, 225°, 255°, 285°).
- */
 export function getBaziSolarYearMonth(
   dd: number,
   mm: number,
@@ -357,13 +341,11 @@ export function getBaziSolarYearMonth(
   const jdnExact = jdDay - 0.5 + (hour + minute / 60 - timeZone) / 24;
   const sunLong = getSunLongitudeDegrees(jdnExact);
 
-  // Lập Xuân of solar year yy is around Feb 4 (jdFromDate(4, 2, yy))
   const lapXuanJD = findSolarTermJD(315, jdFromDate(4, 2, yy) - 0.5);
   const baziYear = jdnExact < lapXuanJD ? yy - 1 : yy;
 
-  // Shift longitude so Lập Xuân (315°) = 0°
   const shifted = (sunLong - 315 + 360) % 360;
-  const monthIdx0 = Math.floor(shifted / 30); // 0 = Dần .. 11 = Sửu
+  const monthIdx0 = Math.floor(shifted / 30);
   const monthOrderFromDan = monthIdx0 + 1;
 
   const prevTargetDeg = (315 + monthIdx0 * 30) % 360;
@@ -395,3 +377,4 @@ export function getElementRelation(from: ElementKey, to: ElementKey): 'sinh' | '
   if ((i + 2) % 5 === j) return 'khac';
   return 'biKhac';
 }
+

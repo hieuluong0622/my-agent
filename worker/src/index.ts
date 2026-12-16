@@ -1,19 +1,3 @@
-/**
- * Cloudflare Worker — 2-Step Streaming Gemini AI Proxy for Huyền Học Studio
- *
- * Architecture:
- *   - Stage 1 (Technical Audit): Calls Gemini `streamGenerateContent?alt=sse` with
- *     deep `thinkingBudget` to verify technical mechanics per discipline (Cách Cục,
- *     Phi Tứ Hóa 3 layers, Điều Hầu vs. Phù Ức, Hình-Xung-Hợp-Hại, Thể-Dụng).
- *   - Stage 2 (Cross-Check & Master Synthesis): Feeds JSON + Stage 1 Audit into a
- *     second streaming Gemini call (`maxOutputTokens: 8192`) to resolve conflicts,
- *     eliminate Barnum filler, and stream the final Vietnamese reading live via SSE.
- *
- * Secrets (stored securely in Cloudflare Secrets):
- *   - GEMINI_API_KEY   : Google AI Studio Gemini API Key
- *   - ACCESS_PASSCODE  : Private passcode required in `X-Access-Passcode`
- */
-
 interface Env {
   GEMINI_API_KEY: string;
   ACCESS_PASSCODE: string;
@@ -170,11 +154,6 @@ interface GeminiStreamOptions {
   onThoughtHeartbeat: () => void;
 }
 
-/**
- * Calls Google Gemini `streamGenerateContent?alt=sse` and parses SSE chunks in real time.
- * Streaming with `includeThoughts: true` keeps bytes flowing from second 1, completely
- * preventing Cloudflare's 100-second idle upstream timeout (HTTP 524).
- */
 async function callGeminiStream(opts: GeminiStreamOptions): Promise<string> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${opts.model}:streamGenerateContent?alt=sse&key=${encodeURIComponent(
     opts.apiKey
@@ -227,7 +206,6 @@ async function callGeminiStream(opts: GeminiStreamOptions): Promise<string> {
         }
       }
     } catch {
-      // Ignore partial/malformed SSE frames
     }
   };
 
@@ -321,7 +299,6 @@ export default {
         };
 
         try {
-          // ===== STAGE 1: Deep Technical Audit =====
           sendEvent({
             type: 'status',
             stage: 1,
@@ -341,7 +318,6 @@ export default {
             onThoughtHeartbeat: () => sendHeartbeat(1),
           });
 
-          // ===== STAGE 2: Cross-Check, Self-Critique & Live Streamed Master Synthesis =====
           sendEvent({
             type: 'status',
             stage: 2,
@@ -390,3 +366,4 @@ export default {
     });
   },
 };
+

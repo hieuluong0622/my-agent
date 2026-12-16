@@ -32,7 +32,6 @@ const HexagramFigure: React.FC<{
   movingLines?: number[];
   rawLines?: LineValue[];
 }> = ({ bits, movingLines = [], rawLines }) => {
-  // Display top-to-bottom: Hào 6 (index 5) down to Hào 1 (index 0)
   const indices = [5, 4, 3, 2, 1, 0];
   return (
     <div className="hex-lines" aria-label="Hình tượng 6 hào">
@@ -78,7 +77,7 @@ export const IChingPanel: React.FC<IChingPanelProps> = ({
   const [isTossing, setIsTossing] = useState(false);
   const [inProgressLines, setInProgressLines] = useState<LineValue[]>([]);
   const [lookupQuery, setLookupQuery] = useState('');
-  const [selectedLookup, setSelectedLookup] = useState<Hexagram>(HEXAGRAMS[10]); // Địa Thiên Thái
+  const [selectedLookup, setSelectedLookup] = useState<Hexagram>(HEXAGRAMS[10]);
 
   React.useEffect(() => {
     if (loadedResult) {
@@ -152,7 +151,7 @@ export const IChingPanel: React.FC<IChingPanelProps> = ({
 
   return (
     <section aria-label="Gieo quẻ và tra cứu 64 Quẻ Kinh Dịch">
-      {/* Control Panel */}
+
       <div className="panel-card">
         <div className="section-header">
           <h2>Kinh Dịch · Gieo Quẻ Lục Hào &amp; 64 Quẻ</h2>
@@ -169,7 +168,6 @@ export const IChingPanel: React.FC<IChingPanelProps> = ({
           )}
         </div>
 
-        {/* Mode Switcher */}
         <div className="iching-mode-bar" role="tablist">
           <button
             id="iching-mode-coins"
@@ -225,7 +223,6 @@ export const IChingPanel: React.FC<IChingPanelProps> = ({
           </div>
         )}
 
-        {/* Coin Toss Stage */}
         {mode === 'coins' && (
           <div className="coin-stage">
             <div className="coins-row">
@@ -258,7 +255,6 @@ export const IChingPanel: React.FC<IChingPanelProps> = ({
           </div>
         )}
 
-        {/* Time Casting Stage */}
         {mode === 'time' && (
           <div className="coin-stage">
             <div style={{ fontSize: '0.85rem', color: 'var(--ink-secondary)' }}>
@@ -271,7 +267,6 @@ export const IChingPanel: React.FC<IChingPanelProps> = ({
           </div>
         )}
 
-        {/* Manual Input Stage */}
         {mode === 'manual' && (
           <div className="manual-lines-grid">
             {[5, 4, 3, 2, 1, 0].map((idx) => (
@@ -297,7 +292,6 @@ export const IChingPanel: React.FC<IChingPanelProps> = ({
           </div>
         )}
 
-        {/* 64 Hexagrams Lookup Mode */}
         {mode === 'lookup' && (
           <div>
             <div className="field" style={{ marginBottom: '0.9rem' }}>
@@ -349,11 +343,10 @@ export const IChingPanel: React.FC<IChingPanelProps> = ({
         )}
       </div>
 
-      {/* Divination Result (Primary, Nuclear, Changed) */}
       {mode !== 'lookup' ? (
         <>
           <div className="hexagram-trio">
-            {/* Quẻ Chủ */}
+
             <div className="hex-card is-primary">
               <span className="tag tag-vermilion">Quẻ Chủ (Hiện Tại)</span>
               <span className="hex-hanzi">{result.primary.hanzi}</span>
@@ -373,7 +366,6 @@ export const IChingPanel: React.FC<IChingPanelProps> = ({
               <span className={`tag ${tendencyTagClass(result.primary.tendency)}`}>{result.primary.tendency}</span>
             </div>
 
-            {/* Quẻ Hổ */}
             <div className="hex-card">
               <span className="tag tag-ochre">Quẻ Hổ (Diễn Biến Ngầm)</span>
               <span className="hex-hanzi">{result.nuclear.hanzi}</span>
@@ -388,7 +380,6 @@ export const IChingPanel: React.FC<IChingPanelProps> = ({
               <span className={`tag ${tendencyTagClass(result.nuclear.tendency)}`}>{result.nuclear.tendency}</span>
             </div>
 
-            {/* Quẻ Biến */}
             <div className="hex-card">
               <span className="tag">Quẻ Biến (Xu Hướng Kết Cục)</span>
               {result.changed ? (
@@ -412,7 +403,6 @@ export const IChingPanel: React.FC<IChingPanelProps> = ({
             </div>
           </div>
 
-          {/* Reading & Advice */}
           <div className="panel-card" style={{ marginTop: '1.25rem' }}>
             <div className="section-header">
               <h2>Luận Giải Quẻ Dịch</h2>
@@ -480,7 +470,7 @@ export const IChingPanel: React.FC<IChingPanelProps> = ({
           />
         </>
       ) : (
-        /* Selected Hexagram Detail in Lookup Mode */
+
         <div className="panel-card">
           <div className="section-header">
             <h2>
@@ -519,3 +509,4 @@ export const IChingPanel: React.FC<IChingPanelProps> = ({
     </section>
   );
 };
+

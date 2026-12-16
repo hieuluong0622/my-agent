@@ -1,10 +1,3 @@
-/**
- * Bát Tự (Tứ Trụ / Four Pillars of Destiny) Engine — Enhanced with Hình-Xung-Hợp-Hại & 5-Layer Ứng Kỳ
- * Computes Solar-Term 4 Pillars, Hidden Stems, Ten Gods, Ngũ Hành balance,
- * Nhật Chủ strength, Dụng/Hỷ/Kỵ Thần, 8 Đại Vận, Natal Stem/Branch Interactions,
- * and 5-Layer Timing (Bản Mệnh → Đại Vận → Lưu Niên → Lưu Nguyệt → Lưu Nhật).
- */
-
 import {
   CAN,
   CAN_ELEMENT,
@@ -122,7 +115,7 @@ export interface BaziTimingResult {
   canRole: 'Dụng/Hỷ Thần' | 'Kỵ Thần' | 'Trung tính';
   chiRole: 'Dụng/Hỷ Thần' | 'Kỵ Thần' | 'Trung tính';
   interactions: PillarInteraction[];
-  score: number; // -2..+2
+  score: number;
   tone: 'Thuận lợi' | 'Cân bằng' | 'Cẩn trọng';
   summary: string;
 }
@@ -170,7 +163,6 @@ const TRANG_SINH_12 = [
 
 const STEM_TRANG_SINH_START = [11, 6, 2, 9, 2, 9, 5, 0, 8, 3];
 
-// Branch relation lookup pairs
 const LUC_HOP_PAIRS: [number, number, string][] = [
   [0, 1, 'Tý–Sửu hợp Thổ'],
   [2, 11, 'Dần–Hợi hợp Mộc'],
@@ -202,7 +194,6 @@ function checkPairInteraction(
   b: CanChi
 ): PillarInteraction[] {
   const out: PillarInteraction[] = [];
-  // Thiên Can Ngũ Hợp: |c1 - c2| === 5
   if (Math.abs(a.canIndex - b.canIndex) === 5) {
     out.push({
       type: 'Thiên Can Hợp',
@@ -211,7 +202,6 @@ function checkPairInteraction(
       detail: 'Tăng tính gắn kết, hợp tác và hóa giải xung đột ở tầng Thiên Can.',
     });
   }
-  // Địa Chi Lục Xung: |z1 - z2| === 6
   if (Math.abs(a.chiIndex - b.chiIndex) === 6) {
     out.push({
       type: 'Lục Xung',
@@ -220,7 +210,6 @@ function checkPairInteraction(
       detail: 'Chủ sự biến động, di chuyển, thay đổi kế hoạch hoặc va chạm quan điểm.',
     });
   }
-  // Địa Chi Lục Hợp
   const lh = LUC_HOP_PAIRS.find(
     ([x, y]) => (a.chiIndex === x && b.chiIndex === y) || (a.chiIndex === y && b.chiIndex === x)
   );
@@ -232,7 +221,6 @@ function checkPairInteraction(
       detail: 'Tạo sự nâng đỡ, dễ đạt thỏa thuận và tìm được tiếng nói chung.',
     });
   }
-  // Tương Hại
   const hai = TUONG_HAI_PAIRS.some(
     ([x, y]) => (a.chiIndex === x && b.chiIndex === y) || (a.chiIndex === y && b.chiIndex === x)
   );
@@ -244,7 +232,6 @@ function checkPairInteraction(
       detail: 'Dễ phát sinh hiểu lầm ngầm, trục trặc nhỏ hoặc cảm xúc nhạy cảm.',
     });
   }
-  // Tương Hình
   const hinh = TUONG_HINH_PAIRS.some(
     ([x, y]) => (a.chiIndex === x && b.chiIndex === y) || (a.chiIndex === y && b.chiIndex === x)
   );
@@ -315,7 +302,6 @@ export function calculateBazi(input: BaziInput): BaziChart {
     buildPillar('Trụ Giờ', hourCC),
   ];
 
-  // Detect natal Hình-Xung-Hợp-Hại among the 4 pillars
   const natalRelations: PillarInteraction[] = [];
   for (let i = 0; i < 4; i++) {
     for (let j = i + 1; j < 4; j++) {
@@ -334,7 +320,6 @@ export function calculateBazi(input: BaziInput): BaziChart {
     }
   });
 
-  // Weighted Ngũ Hành score
   const rawScores: Record<ElementKey, number> = { moc: 0, hoa: 0, tho: 0, kim: 0, thuy: 0 };
   pillars.forEach((p, idx) => {
     rawScores[p.canChi.canElement] += 100;
@@ -452,9 +437,6 @@ export function calculateBazi(input: BaziInput): BaziChart {
   };
 }
 
-/**
- * 5-Layer Bát Tự Ứng Kỳ (Bản Mệnh → Đại Vận → Lưu Niên → Lưu Nguyệt → Lưu Nhật)
- */
 export function calculateBaziTiming(
   chart: BaziChart,
   targetDay: number,
@@ -485,7 +467,6 @@ export function calculateBaziTiming(
   const canRole = getRole(lnDayCC.canElement);
   const chiRole = getRole(lnDayCC.chiElement);
 
-  // Interactions between Lưu Nhật and Natal Pillars, Đại Vận, Lưu Niên
   const interactions: PillarInteraction[] = [];
   chart.pillars.forEach((p) => {
     interactions.push(...checkPairInteraction('Lưu Nhật', lnDayCC, p.title, p.canChi));
@@ -495,7 +476,6 @@ export function calculateBaziTiming(
   }
   interactions.push(...checkPairInteraction('Lưu Nhật', lnDayCC, `Lưu Niên (${lnYearCC.label})`, lnYearCC));
 
-  // Score calculation
   let score = 0;
   if (canRole === 'Dụng/Hỷ Thần') score += 0.8;
   if (canRole === 'Kỵ Thần') score -= 0.8;
@@ -529,3 +509,4 @@ export function calculateBaziTiming(
     summary,
   };
 }
+

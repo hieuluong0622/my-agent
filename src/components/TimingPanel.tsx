@@ -51,7 +51,6 @@ export const TimingPanel: React.FC<TimingPanelProps> = ({
     [baziChart, parsed]
   );
 
-  // 7-day quick scan centered around the selected date (-3 to +3 days)
   const sevenDayScan = useMemo(() => {
     return [-3, -2, -1, 0, 1, 2, 3].map((offset) => {
       const dt = new Date(parsed.dateObj);
@@ -78,7 +77,6 @@ export const TimingPanel: React.FC<TimingPanelProps> = ({
     setTargetIso(toIsoDate(dt));
   };
 
-  // Cross-check consensus
   const consensus = useMemo(() => {
     if (tuviTiming.tone === 'Thuận lợi' && baziTiming.tone === 'Thuận lợi') {
       return {
@@ -101,7 +99,6 @@ export const TimingPanel: React.FC<TimingPanelProps> = ({
     };
   }, [tuviTiming.tone, baziTiming.tone]);
 
-  // Rich 5-layer JSON payload for Gemini (Thể + Dụng + Ứng Kỳ across all layers)
   const aiPayload = useMemo(() => {
     const formatPalaceDetail = (p: typeof tuviTiming.daiVanPalace) => ({
       cung: `${p.palaceName} (${p.can} ${p.chi})`,
@@ -189,7 +186,7 @@ export const TimingPanel: React.FC<TimingPanelProps> = ({
 
   return (
     <section aria-label="Tra cứu ứng kỳ 5 tầng quá khứ và tương lai">
-      {/* Date Selector Card */}
+
       <div className="panel-card">
         <div className="section-header">
           <h2>
@@ -233,7 +230,6 @@ export const TimingPanel: React.FC<TimingPanelProps> = ({
           </div>
         </div>
 
-        {/* 7-Day Quick Scan Strip */}
         <div className="week-scan-strip" aria-label="Quét nhanh 7 ngày quanh ngày đã chọn">
           {sevenDayScan.map((d) => (
             <button
@@ -256,7 +252,6 @@ export const TimingPanel: React.FC<TimingPanelProps> = ({
         </div>
       </div>
 
-      {/* Cross-Check Consensus Banner */}
       <div className="panel-card">
         <div className="section-header">
           <h2>
@@ -272,9 +267,8 @@ export const TimingPanel: React.FC<TimingPanelProps> = ({
         </p>
       </div>
 
-      {/* Side-by-Side 5-Layer Breakdown */}
       <div className="analysis-grid" style={{ marginTop: '1.25rem' }}>
-        {/* Tử Vi 5 Tầng */}
+
         <div className="panel-card" style={{ marginTop: 0 }}>
           <div className="section-header">
             <h2>
@@ -350,7 +344,6 @@ export const TimingPanel: React.FC<TimingPanelProps> = ({
           </ul>
         </div>
 
-        {/* Bát Tự 5 Tầng */}
         <div className="panel-card" style={{ marginTop: 0 }}>
           <div className="section-header">
             <h2>
@@ -426,7 +419,6 @@ export const TimingPanel: React.FC<TimingPanelProps> = ({
         </div>
       </div>
 
-      {/* Gemini AI Deep Analysis */}
       <AiAnalysisBox
         mode="timing"
         title="Luận Giải Ứng Kỳ Sâu Với Gemini AI"
@@ -438,3 +430,4 @@ export const TimingPanel: React.FC<TimingPanelProps> = ({
     </section>
   );
 };
+

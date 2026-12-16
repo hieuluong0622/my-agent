@@ -34,7 +34,7 @@ export const BaziPanel: React.FC<BaziPanelProps> = ({
     e.preventDefault();
     const next: BaziInput = {
       ...form,
-      name: form.name.trim() || 'Đương Số',
+      name: form.name.trim() || 'Đương số',
       day: Math.min(31, Math.max(1, Number(form.day) || 1)),
       month: Math.min(12, Math.max(1, Number(form.month) || 1)),
       year: Math.min(2100, Math.max(1900, Number(form.year) || 1995)),
@@ -68,11 +68,10 @@ export const BaziPanel: React.FC<BaziPanelProps> = ({
   );
 
   return (
-    <section aria-label="Lập lá số Bát Tự Tứ Trụ">
-      {/* Input Form */}
+    <section aria-label="Bát Tự Tứ Trụ">
       <div className="panel-card">
         <div className="section-header">
-          <h2>Lập Lá Số Bát Tự (Tứ Trụ)</h2>
+          <h2>Bát Tự (Tứ Trụ)</h2>
           <button
             id="bazi-save-btn"
             type="button"
@@ -97,7 +96,7 @@ export const BaziPanel: React.FC<BaziPanelProps> = ({
               type="text"
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder="VD: Nguyễn Minh Hiếu"
+              placeholder="Nhập họ tên..."
             />
           </div>
 
@@ -106,6 +105,7 @@ export const BaziPanel: React.FC<BaziPanelProps> = ({
             <input
               id="bazi-day"
               type="number"
+              inputMode="numeric"
               min={1}
               max={31}
               value={form.day}
@@ -118,6 +118,7 @@ export const BaziPanel: React.FC<BaziPanelProps> = ({
             <input
               id="bazi-month"
               type="number"
+              inputMode="numeric"
               min={1}
               max={12}
               value={form.month}
@@ -130,6 +131,7 @@ export const BaziPanel: React.FC<BaziPanelProps> = ({
             <input
               id="bazi-year"
               type="number"
+              inputMode="numeric"
               min={1900}
               max={2100}
               value={form.year}
@@ -142,6 +144,7 @@ export const BaziPanel: React.FC<BaziPanelProps> = ({
             <input
               id="bazi-hour"
               type="number"
+              inputMode="numeric"
               min={0}
               max={23}
               value={form.hour}
@@ -154,6 +157,7 @@ export const BaziPanel: React.FC<BaziPanelProps> = ({
             <input
               id="bazi-minute"
               type="number"
+              inputMode="numeric"
               min={0}
               max={59}
               value={form.minute}
@@ -180,7 +184,6 @@ export const BaziPanel: React.FC<BaziPanelProps> = ({
         </form>
       </div>
 
-      {/* Four Pillars */}
       <div className="pillars-grid">
         {chart.pillars.map((p, idx) => {
           const isDay = idx === 2;
@@ -243,12 +246,11 @@ export const BaziPanel: React.FC<BaziPanelProps> = ({
         })}
       </div>
 
-      {/* Ngũ Hành Balance & Nhật Chủ */}
-      <div className="panel-card" style={{ marginTop: '1.25rem' }}>
+      <div className="panel-card" style={{ marginTop: '1.15rem' }}>
         <div className="section-header">
           <h2>
-            <Scale size={18} style={{ verticalAlign: '-3px', marginRight: 6, color: 'var(--accent-vermilion)' }} />
-            Phân Tích Nhật Chủ, Hình–Xung–Hợp–Hại &amp; Ngũ Hành
+            <Scale size={17} style={{ color: 'var(--accent-vermilion)' }} />
+            Nhật Chủ, Xung–Hợp &amp; Ngũ Hành
           </h2>
           <span className="section-meta">
             Tiết khí: <strong>{chart.solarTerm}</strong> · Nhật Chủ:{' '}
@@ -260,7 +262,7 @@ export const BaziPanel: React.FC<BaziPanelProps> = ({
 
         <div className="analysis-grid">
           <div className="analysis-block">
-            <h3>Tỷ Lệ Ngũ Hành (Có Trọng Số Nguyệt Lệnh)</h3>
+            <h3>Tỷ Lệ Ngũ Hành</h3>
             <div className="elements-bar-list" style={{ marginTop: '0.75rem' }}>
               {chart.elementStats.map((el) => (
                 <div key={el.key} className="element-bar-row">
@@ -290,15 +292,12 @@ export const BaziPanel: React.FC<BaziPanelProps> = ({
           </div>
         </div>
 
-        {/* Hình Xung Hợp Hại in Natal Chart */}
-        <div className="analysis-block" style={{ marginTop: '1rem' }}>
-          <h3>Quan Hệ Hình – Xung – Hợp – Hại Trong Bản Mệnh</h3>
+        <div className="analysis-block" style={{ marginTop: '0.95rem' }}>
+          <h3>Hình – Xung – Hợp – Hại Trong Bản Mệnh</h3>
           {chart.natalRelations.length === 0 ? (
-            <p style={{ color: 'var(--ink-muted)' }}>
-              Tứ Trụ bản mệnh không có Xung, Hình hay Hại rõ rệt — khí cục tương đối thuần hòa.
-            </p>
+            <p style={{ color: 'var(--ink-muted)' }}>Tứ Trụ bản mệnh thuần hòa, không có Xung/Hình/Hại nổi bật.</p>
           ) : (
-            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.4rem' }}>
+            <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', marginTop: '0.4rem' }}>
               {chart.natalRelations.map((r, i) => (
                 <span key={i} className={`tag ${r.tendency === 'Hợp' ? 'tag-moc' : 'tag-vermilion'}`} title={r.detail}>
                   {r.type}: {r.label}
@@ -308,10 +307,9 @@ export const BaziPanel: React.FC<BaziPanelProps> = ({
           )}
         </div>
 
-        {/* Dụng Thần Practical Guidance */}
-        <div className="analysis-grid" style={{ marginTop: '1rem' }}>
+        <div className="analysis-grid" style={{ marginTop: '0.95rem' }}>
           <div className="analysis-block">
-            <h3>Dụng Thần &amp; Hỷ Thần Khuyến Nghị</h3>
+            <h3>Dụng Thần &amp; Hỷ Thần</h3>
             <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', marginBottom: '0.55rem' }}>
               {chart.dungThan.dung.map((el) => (
                 <span key={el} className={`tag tag-${el}`}>
@@ -325,23 +323,22 @@ export const BaziPanel: React.FC<BaziPanelProps> = ({
               ))}
             </div>
             <p>
-              <strong>Màu sắc hợp:</strong> {chart.dungThan.colors}
+              <strong>Màu sắc:</strong> {chart.dungThan.colors}
               {'\n'}
-              <strong>Phương hướng thuận:</strong> {chart.dungThan.directions}
+              <strong>Phương hướng:</strong> {chart.dungThan.directions}
             </p>
           </div>
 
           <div className="analysis-block">
-            <h3>Gợi Ý Lĩnh Vực &amp; Nghề Nghiệp Hợp Dụng Thần</h3>
+            <h3>Lĩnh Vực Phù Hợp</h3>
             <p>{chart.dungThan.careers}</p>
           </div>
         </div>
       </div>
 
-      {/* 8 Đại Vận Timeline */}
       <div className="panel-card">
         <div className="section-header">
-          <h2>Chu Kỳ 8 Đại Vận (Mỗi Vận 10 Năm)</h2>
+          <h2>Chu Kỳ 8 Đại Vận</h2>
           <span className="section-meta">
             {chart.daiVanDirection} · Khởi vận: <strong>{chart.startAgeExact}</strong>
           </span>
@@ -378,11 +375,10 @@ export const BaziPanel: React.FC<BaziPanelProps> = ({
         </div>
       </div>
 
-      {/* Gemini AI Box */}
       <AiAnalysisBox
         mode="bazi"
-        title="Luận Giải Sâu Bát Tự Với Gemini AI"
-        placeholder="VD: Phân tích sâu cách cục, Điều Hầu theo mùa sinh và Đại Vận hiện tại..."
+        title="Luận Giải Sâu Bát Tự"
+        placeholder="Nhập câu hỏi về Điều Hầu, Cách Cục hoặc Đại Vận..."
         chartData={aiPayload}
         aiSettings={aiSettings}
         onOpenSettings={onOpenSettings}

@@ -1,7 +1,3 @@
-/**
- * Frontend client for calling the user's 2-Step Streaming Cloudflare Worker Gemini Proxy
- */
-
 export type GeminiModelId =
   | 'gemini-3.5-flash'
   | 'gemini-3.5-flash-lite'
@@ -23,10 +19,8 @@ const VALID_MODELS: GeminiModelId[] = [
   'gemini-3.1-pro-preview',
 ];
 
-export const DEFAULT_WORKER_URL = 'https://huyen-hoc-gemini-proxy.hieuluong220600.workers.dev';
-
 export const DEFAULT_AI_SETTINGS: AiSettings = {
-  workerUrl: DEFAULT_WORKER_URL,
+  workerUrl: '',
   passcode: '',
   model: 'gemini-3.5-flash',
 };
@@ -41,7 +35,7 @@ export function loadAiSettings(): AiSettings {
         ? (parsed.model as GeminiModelId)
         : DEFAULT_AI_SETTINGS.model;
     return {
-      workerUrl: parsed.workerUrl?.trim() || DEFAULT_WORKER_URL,
+      workerUrl: parsed.workerUrl?.trim() || '',
       passcode: parsed.passcode || '',
       model,
     };
@@ -54,7 +48,6 @@ export function saveAiSettings(settings: AiSettings): void {
   try {
     localStorage.setItem(AI_SETTINGS_KEY, JSON.stringify(settings));
   } catch {
-    // ignore storage errors
   }
 }
 
@@ -76,10 +69,10 @@ export async function requestGeminiAnalysisStream(
 ): Promise<void> {
   const url = params.settings.workerUrl.trim();
   if (!url) {
-    throw new Error('Bạn chưa cấu hình URL Cloudflare Worker. Hãy nhấn nút "Cài đặt AI" ở góc trên bên phải.');
+    throw new Error('Bạn chưa cấu hình URL Worker trong mục "Cài đặt AI".');
   }
   if (!params.settings.passcode.trim()) {
-    throw new Error('Bạn chưa nhập Mã truy cập (Passcode) trong mục "Cài đặt AI".');
+    throw new Error('Bạn chưa nhập Mã truy cập trong mục "Cài đặt AI".');
   }
 
   const resp = await fetch(url, {
@@ -99,12 +92,11 @@ export async function requestGeminiAnalysisStream(
 
   if (!resp.ok) {
     const errPayload = (await resp.json().catch(() => ({}))) as { error?: string };
-    throw new Error(errPayload.error || `Không thể kết nối tới Worker (HTTP ${resp.status})`);
+    throw new Error(errPayload.error || `Không thể kết nối (HTTP ${resp.status})`);
   }
 
   const contentType = resp.headers.get('Content-Type') || '';
   if (!contentType.includes('text/event-stream') || !resp.body) {
-    // Fallback for plain JSON response
     const data = (await resp.json()) as { text?: string; model?: string; error?: string };
     if (data.error) throw new Error(data.error);
     if (data.text) callbacks.onDelta(data.text);
@@ -138,7 +130,7 @@ export async function requestGeminiAnalysisStream(
     } else if (evt.type === 'done') {
       callbacks.onDone?.(evt.model || params.settings.model);
     } else if (evt.type === 'error') {
-      throw new Error(evt.error || 'Lỗi trong quá trình suy luận 2 bước.');
+      throw new Error(evt.error || 'Lỗi trong quá trình phân tích.');
     }
   };
 

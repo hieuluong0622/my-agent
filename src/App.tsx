@@ -22,24 +22,31 @@ interface SavedEntry {
 const STORAGE_KEY = 'huyen-hoc-studio-history-v1';
 
 const DEFAULT_TUVI: TuViInput = {
-  name: 'Nguyễn Minh Hiếu',
-  day: 22,
-  month: 6,
-  year: 1996,
-  hourIndex: 4, // Thìn (07:00-08:59)
+  name: 'Đương số',
+  day: 1,
+  month: 1,
+  year: 1995,
+  hourIndex: 4,
   gender: 'nam',
   viewYear: 2026,
 };
 
 const DEFAULT_BAZI: BaziInput = {
-  name: 'Nguyễn Minh Hiếu',
-  day: 22,
-  month: 6,
-  year: 1996,
+  name: 'Đương số',
+  day: 1,
+  month: 1,
+  year: 1995,
   hour: 8,
-  minute: 30,
+  minute: 0,
   gender: 'nam',
 };
+
+const NAV_ITEMS: { id: ActiveTab; label: string; shortLabel: string; icon: typeof Compass }[] = [
+  { id: 'tuvi', label: 'Tử Vi', shortLabel: 'Tử Vi', icon: Compass },
+  { id: 'bazi', label: 'Bát Tự', shortLabel: 'Bát Tự', icon: Flame },
+  { id: 'timing', label: 'Ứng Kỳ 5 Tầng', shortLabel: 'Ứng Kỳ', icon: Layers },
+  { id: 'iching', label: 'Kinh Dịch', shortLabel: 'Kinh Dịch', icon: BookOpen },
+];
 
 export function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('tuvi');
@@ -64,7 +71,6 @@ export function App() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(history));
     } catch {
-      // Ignore storage quota errors
     }
   }, [history]);
 
@@ -73,7 +79,6 @@ export function App() {
     setTimeout(() => setToast(null), 2400);
   };
 
-  // Sync birth info between Tử Vi & Bát Tự so Ứng Kỳ 5-layer cross-check stays aligned
   const handleTuViChange = (next: TuViInput) => {
     setTuviInput(next);
     setBaziInput((prev) => ({
@@ -110,7 +115,7 @@ export function App() {
       payload,
     };
     setHistory((prev) => [entry, ...prev].slice(0, 30));
-    showToast('Đã lưu vào lịch sử trên trình duyệt');
+    showToast('Đã lưu vào lịch sử');
   };
 
   const handleLoadEntry = (entry: SavedEntry) => {
@@ -141,7 +146,7 @@ export function App() {
     setAiSettings(aiDraft);
     saveAiSettings(aiDraft);
     setAiModalOpen(false);
-    showToast('Đã lưu cài đặt Cloudflare Worker & Mã truy cập');
+    showToast('Đã lưu cài đặt AI');
   };
 
   const aiConnected = Boolean(aiSettings.workerUrl.trim() && aiSettings.passcode.trim());
@@ -155,48 +160,23 @@ export function App() {
               玄
             </div>
             <div className="brand-text">
-              <h1>Huyền Học Studio</h1>
-              <span className="brand-subtitle">Tử Vi Nam–Bắc Phái · Bát Tự · Ứng Kỳ 5 Tầng · Kinh Dịch</span>
+              <h1>My Agent</h1>
             </div>
           </div>
 
-          <nav className="main-nav" aria-label="Chuyển đổi phân hệ">
-            <button
-              id="tab-tuvi"
-              type="button"
-              className={`nav-tab ${activeTab === 'tuvi' ? 'active' : ''}`}
-              onClick={() => setActiveTab('tuvi')}
-            >
-              <Compass size={16} />
-              Tử Vi
-            </button>
-            <button
-              id="tab-bazi"
-              type="button"
-              className={`nav-tab ${activeTab === 'bazi' ? 'active' : ''}`}
-              onClick={() => setActiveTab('bazi')}
-            >
-              <Flame size={16} />
-              Bát Tự
-            </button>
-            <button
-              id="tab-timing"
-              type="button"
-              className={`nav-tab ${activeTab === 'timing' ? 'active' : ''}`}
-              onClick={() => setActiveTab('timing')}
-            >
-              <Layers size={16} />
-              Ứng Kỳ 5 Tầng
-            </button>
-            <button
-              id="tab-iching"
-              type="button"
-              className={`nav-tab ${activeTab === 'iching' ? 'active' : ''}`}
-              onClick={() => setActiveTab('iching')}
-            >
-              <BookOpen size={16} />
-              Kinh Dịch
-            </button>
+          <nav className="main-nav" aria-label="Điều hướng">
+            {NAV_ITEMS.map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                id={`tab-${id}`}
+                type="button"
+                className={`nav-tab ${activeTab === id ? 'active' : ''}`}
+                onClick={() => setActiveTab(id)}
+              >
+                <Icon size={16} />
+                {label}
+              </button>
+            ))}
           </nav>
 
           <div className="header-actions">
@@ -207,7 +187,7 @@ export function App() {
               onClick={openAiSettingsModal}
             >
               <Settings size={14} />
-              Cài đặt AI
+              <span className="btn-label-hide-xs">Cài đặt AI</span>
               <span
                 className="status-dot"
                 style={{ background: aiConnected ? 'var(--el-moc)' : 'var(--accent-ochre)' }}
@@ -221,7 +201,7 @@ export function App() {
               onClick={() => setDrawerOpen(true)}
             >
               <History size={15} />
-              Lịch sử ({history.length})
+              <span className="btn-label-hide-xs">Lịch sử</span> ({history.length})
             </button>
           </div>
         </div>
@@ -264,38 +244,32 @@ export function App() {
         )}
       </main>
 
-      <footer className="app-footer">
-        Huyền Học Studio · Thuật toán lịch Âm–Dương Việt Nam (UTC+7), 24 Tiết Khí &amp; 5 tầng Ứng Kỳ · Hỗ trợ luận giải
-        sâu qua Cloudflare Worker Gemini Proxy.
-      </footer>
+      <nav className="mobile-bottom-nav" aria-label="Điều hướng di động">
+        {NAV_ITEMS.map(({ id, shortLabel, icon: Icon }) => (
+          <button
+            key={id}
+            id={`mobile-tab-${id}`}
+            type="button"
+            className={`mobile-nav-item ${activeTab === id ? 'active' : ''}`}
+            onClick={() => setActiveTab(id)}
+          >
+            <Icon size={18} />
+            <span>{shortLabel}</span>
+          </button>
+        ))}
+      </nav>
 
-      {/* Toast Notification */}
       {toast && (
-        <div
-          role="status"
-          style={{
-            position: 'fixed',
-            bottom: 20,
-            right: 20,
-            background: 'var(--ink-primary)',
-            color: '#fbf9f4',
-            padding: '0.65rem 1rem',
-            borderRadius: '8px',
-            fontSize: '0.84rem',
-            boxShadow: '0 8px 24px rgba(0,0,0,0.18)',
-            zIndex: 80,
-          }}
-        >
+        <div role="status" className="toast-banner">
           {toast}
         </div>
       )}
 
-      {/* AI Settings Modal */}
       {aiModalOpen && (
         <div className="modal-backdrop" onClick={() => setAiModalOpen(false)}>
-          <div className="modal-panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Cài đặt kết nối Gemini AI">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.85rem' }}>
-              <h3>Cài Đặt Kết Nối Gemini AI (Cloudflare Worker)</h3>
+          <div className="modal-panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Cài đặt AI">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.9rem' }}>
+              <h3>Cài Đặt AI</h3>
               <button
                 id="close-ai-settings-btn"
                 type="button"
@@ -306,45 +280,40 @@ export function App() {
               </button>
             </div>
 
-            <p style={{ margin: '0 0 1rem', fontSize: '0.84rem', color: 'var(--ink-secondary)' }}>
-              API Key Gemini của bạn được giữ bí mật hoàn toàn trong Cloudflare Worker Secrets. Trình duyệt chỉ lưu URL
-              Worker và Mã truy cập (Passcode) cục bộ trên thiết bị này.
-            </p>
-
             <form onSubmit={handleSaveAiSettings} style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
               <div className="field">
-                <label htmlFor="ai-worker-url">Cloudflare Worker URL</label>
+                <label htmlFor="ai-worker-url">Endpoint URL</label>
                 <input
                   id="ai-worker-url"
                   type="url"
                   value={aiDraft.workerUrl}
                   onChange={(e) => setAiDraft({ ...aiDraft, workerUrl: e.target.value })}
-                  placeholder="https://huyen-hoc-gemini-proxy.<ten>.workers.dev"
+                  placeholder="https://..."
                 />
               </div>
 
               <div className="field">
-                <label htmlFor="ai-passcode">Mã truy cập (ACCESS_PASSCODE)</label>
+                <label htmlFor="ai-passcode">Mã truy cập</label>
                 <input
                   id="ai-passcode"
                   type="password"
                   value={aiDraft.passcode}
                   onChange={(e) => setAiDraft({ ...aiDraft, passcode: e.target.value })}
-                  placeholder="Nhập mã truy cập bạn đã cài trên Cloudflare..."
+                  placeholder="Nhập mã truy cập..."
                 />
               </div>
 
               <div className="field">
-                <label htmlFor="ai-model">Model Gemini</label>
+                <label htmlFor="ai-model">Model</label>
                 <select
                   id="ai-model"
                   value={aiDraft.model}
                   onChange={(e) => setAiDraft({ ...aiDraft, model: e.target.value as AiSettings['model'] })}
                 >
-                  <option value="gemini-3.5-flash">gemini-3.5-flash (Khuyên dùng · Nhanh &amp; sâu)</option>
-                  <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Siêu nhanh · Free Tier cao)</option>
-                  <option value="gemini-flash-latest">gemini-flash-latest (Tự động bản Flash mới nhất)</option>
-                  <option value="gemini-3.1-pro-preview">gemini-3.1-pro-preview (Chuyên sâu · Gói trả phí)</option>
+                  <option value="gemini-3.5-flash">gemini-3.5-flash</option>
+                  <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite</option>
+                  <option value="gemini-flash-latest">gemini-flash-latest</option>
+                  <option value="gemini-3.1-pro-preview">gemini-3.1-pro-preview</option>
                 </select>
               </div>
 
@@ -361,7 +330,6 @@ export function App() {
         </div>
       )}
 
-      {/* Saved History Drawer */}
       {drawerOpen && (
         <div className="drawer-backdrop" onClick={() => setDrawerOpen(false)}>
           <div className="drawer-panel" onClick={(e) => e.stopPropagation()}>
@@ -378,32 +346,34 @@ export function App() {
             </div>
 
             {history.length === 0 ? (
-              <p style={{ color: 'var(--ink-muted)', fontSize: '0.86rem' }}>
-                Chưa có lá số hoặc quẻ nào được lưu. Nhấn nút “Lưu lá số” / “Lưu quẻ” ở mỗi mục để lưu nhanh trên trình
-                duyệt.
-              </p>
+              <p style={{ color: 'var(--ink-muted)', fontSize: '0.86rem' }}>Chưa có dữ liệu lưu trữ.</p>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
                 {history.map((item) => (
                   <div key={item.id} className="history-item">
-                    <div
-                      style={{ cursor: 'pointer', flex: 1, minWidth: 0 }}
-                      onClick={() => handleLoadEntry(item)}
-                    >
+                    <div style={{ cursor: 'pointer', flex: 1, minWidth: 0 }} onClick={() => handleLoadEntry(item)}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: 2 }}>
                         <span className="tag tag-vermilion">
                           {item.type === 'tuvi' ? 'Tử Vi' : item.type === 'bazi' ? 'Bát Tự' : 'Kinh Dịch'}
                         </span>
                         <span style={{ fontSize: '0.72rem', color: 'var(--ink-muted)' }}>{item.savedAt}</span>
                       </div>
-                      <div style={{ fontWeight: 600, fontSize: '0.86rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <div
+                        style={{
+                          fontWeight: 600,
+                          fontSize: '0.86rem',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
                         {item.label}
                       </div>
                     </div>
                     <button
                       type="button"
                       className="btn btn-ghost btn-sm"
-                      aria-label="Xóa mục này"
+                      aria-label="Xóa"
                       onClick={() => handleDeleteEntry(item.id)}
                     >
                       <Trash2 size={14} />
