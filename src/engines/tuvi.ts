@@ -1,7 +1,8 @@
 /**
- * Tử Vi Đẩu Số Engine
- * Calculates 12 Palaces (Thiên Bàn), Cục, Mệnh/Thân, 14 Major Stars with Brightness,
- * Key Auxiliary Stars, Tứ Hóa, Vòng Tràng Sinh, Tuần/Triệt, Đại Vận, and structured commentary.
+ * Tử Vi Đẩu Số Engine — Nam Phái (Tam Hợp & Cách Cục) + Bắc Phái (Phi Tinh Tứ Hóa) + 5-Layer Ứng Kỳ
+ * Computes 12 Palaces (Thiên Bàn), Cục, Mệnh/Thân, 14 Major Stars with Brightness,
+ * Extended Auxiliary Stars (Vòng Thái Tuế, Vòng Bác Sĩ, Lục Cát, Lục Sát, Đào Hồng, Khốc Hư, Long Phượng...),
+ * Cách Cục detection, Bắc Phái Phi Tinh Tứ Hóa (Ly Tâm / Hướng Tâm), and 5-Layer Timing (Bản Mệnh → Đại Vận → Lưu Niên → Lưu Nguyệt → Lưu Nhật).
  */
 
 import {
@@ -33,7 +34,7 @@ export interface TuViInput {
   viewYear: number;
 }
 
-export type StarCategory = 'chinh' | 'cat' | 'sat' | 'hoa' | 'trangSinh';
+export type StarCategory = 'chinh' | 'cat' | 'sat' | 'hoa' | 'trangSinh' | 'thaiTue' | 'bacSi';
 
 export interface StarItem {
   name: string;
@@ -47,15 +48,31 @@ export interface Palace {
   chiIndex: number; // 0 = Tý .. 11 = Hợi
   chi: string;
   chiHan: string;
+  canIndex: number;
   can: string;
   palaceName: string;
   isMenh: boolean;
   isThan: boolean;
   daiVan: number;
-  tieuHanChi: string;
   stars: StarItem[];
   hasTuan: boolean;
   hasTriet: boolean;
+}
+
+export interface PhiHoaLink {
+  hoaType: 'Lộc' | 'Quyền' | 'Khoa' | 'Kỵ';
+  starName: string;
+  fromChiIndex: number;
+  toChiIndex: number;
+  toPalaceName: string;
+  toChi: string;
+  selfType: 'none' | 'lyTam' | 'huongTam'; // Tự Hóa Ly Tâm (chính cung) / Hướng Tâm (xung chiếu)
+}
+
+export interface CachCucItem {
+  name: string;
+  tendency: 'Cát' | 'Trung tính' | 'Thử thách';
+  description: string;
 }
 
 export interface TuViChart {
@@ -72,6 +89,7 @@ export interface TuViChart {
   thanChiIndex: number;
   palaces: Palace[]; // Indexed 0..11 by chiIndex
   tuHoaMap: Record<string, 'Lộc' | 'Quyền' | 'Khoa' | 'Kỵ'>;
+  cachCuc: CachCucItem[];
   overview: {
     menhCucRelation: string;
     amDuongNote: string;
@@ -80,6 +98,25 @@ export interface TuViChart {
     taiQuanSummary: string;
     phuTheSummary: string;
   };
+}
+
+export interface TuViTimingResult {
+  targetDateStr: string;
+  targetLunar: LunarDate;
+  targetYearCanChi: CanChi;
+  targetDayCanChi: CanChi;
+  age: number; // Tuổi âm (tuổi mụ)
+  daiVanPalace: Palace;
+  luuNienPalace: Palace;
+  luuNguyetPalace: Palace;
+  luuNhatPalace: Palace;
+  daiVanPhiHoa: PhiHoaLink[];
+  luuNienPhiHoa: PhiHoaLink[];
+  luuNhatPhiHoa: PhiHoaLink[];
+  activations: string[];
+  score: number; // -2..+2
+  tone: 'Thuận lợi' | 'Cân bằng' | 'Cẩn trọng';
+  summary: string;
 }
 
 const PALACE_NAMES = [
@@ -105,42 +142,71 @@ const CUC_BY_ELEMENT: Record<ElementKey, { name: string; number: number; element
   hoa: { name: 'Hỏa Lục Cục', number: 6, element: 'hoa' },
 };
 
-// Standard brightness table for 14 Major Stars indexed by Chi (0=Tý .. 11=Hợi)
 type Brightness = 'M' | 'V' | 'Đ' | 'B' | 'H';
 const MAJOR_STAR_META: Record<string, { element: ElementKey; brightness: Brightness[] }> = {
-  'Tử Vi':      { element: 'tho',  brightness: ['B', 'Đ', 'M', 'B', 'V', 'M', 'M', 'Đ', 'M', 'B', 'V', 'B'] },
-  'Thiên Cơ':   { element: 'moc',  brightness: ['M', 'H', 'Đ', 'V', 'M', 'B', 'M', 'H', 'Đ', 'V', 'M', 'B'] },
-  'Thái Dương': { element: 'hoa',  brightness: ['H', 'H', 'V', 'M', 'V', 'V', 'M', 'Đ', 'B', 'H', 'H', 'H'] },
-  'Vũ Khúc':    { element: 'kim',  brightness: ['V', 'M', 'Đ', 'B', 'M', 'B', 'V', 'M', 'Đ', 'B', 'M', 'B'] },
-  'Thiên Đồng': { element: 'thuy', brightness: ['V', 'H', 'B', 'M', 'B', 'M', 'H', 'H', 'V', 'B', 'B', 'M'] },
-  'Liêm Trinh': { element: 'hoa',  brightness: ['B', 'Đ', 'M', 'H', 'V', 'H', 'B', 'Đ', 'M', 'H', 'V', 'H'] },
-  'Thiên Phủ':  { element: 'tho',  brightness: ['M', 'M', 'M', 'B', 'M', 'Đ', 'V', 'M', 'Đ', 'B', 'M', 'Đ'] },
-  'Thái Âm':    { element: 'thuy', brightness: ['M', 'M', 'H', 'H', 'H', 'H', 'H', 'Đ', 'V', 'M', 'M', 'M'] },
-  'Tham Lang':  { element: 'thuy', brightness: ['V', 'M', 'B', 'H', 'M', 'H', 'V', 'M', 'B', 'H', 'M', 'H'] },
-  'Cự Môn':     { element: 'thuy', brightness: ['V', 'H', 'M', 'M', 'B', 'B', 'V', 'H', 'M', 'M', 'B', 'V'] },
-  'Thiên Tướng':{ element: 'thuy', brightness: ['M', 'Đ', 'M', 'H', 'V', 'Đ', 'M', 'Đ', 'M', 'H', 'V', 'Đ'] },
-  'Thiên Lương':{ element: 'moc',  brightness: ['M', 'V', 'M', 'M', 'V', 'H', 'M', 'V', 'H', 'Đ', 'V', 'H'] },
-  'Thất Sát':   { element: 'kim',  brightness: ['M', 'Đ', 'M', 'H', 'H', 'B', 'M', 'Đ', 'M', 'H', 'H', 'B'] },
-  'Phá Quân':   { element: 'thuy', brightness: ['M', 'V', 'H', 'H', 'Đ', 'H', 'M', 'V', 'H', 'H', 'Đ', 'H'] },
+  'Tử Vi':       { element: 'tho',  brightness: ['B', 'Đ', 'M', 'B', 'V', 'M', 'M', 'Đ', 'M', 'B', 'V', 'B'] },
+  'Thiên Cơ':    { element: 'moc',  brightness: ['M', 'H', 'Đ', 'V', 'M', 'B', 'M', 'H', 'Đ', 'V', 'M', 'B'] },
+  'Thái Dương':  { element: 'hoa',  brightness: ['H', 'H', 'V', 'M', 'V', 'V', 'M', 'Đ', 'B', 'H', 'H', 'H'] },
+  'Vũ Khúc':     { element: 'kim',  brightness: ['V', 'M', 'Đ', 'B', 'M', 'B', 'V', 'M', 'Đ', 'B', 'M', 'B'] },
+  'Thiên Đồng':  { element: 'thuy', brightness: ['V', 'H', 'B', 'M', 'B', 'M', 'H', 'H', 'V', 'B', 'B', 'M'] },
+  'Liêm Trinh':  { element: 'hoa',  brightness: ['B', 'Đ', 'M', 'H', 'V', 'H', 'B', 'Đ', 'M', 'H', 'V', 'H'] },
+  'Thiên Phủ':   { element: 'tho',  brightness: ['M', 'M', 'M', 'B', 'M', 'Đ', 'V', 'M', 'Đ', 'B', 'M', 'Đ'] },
+  'Thái Âm':     { element: 'thuy', brightness: ['M', 'M', 'H', 'H', 'H', 'H', 'H', 'Đ', 'V', 'M', 'M', 'M'] },
+  'Tham Lang':   { element: 'thuy', brightness: ['V', 'M', 'B', 'H', 'M', 'H', 'V', 'M', 'B', 'H', 'M', 'H'] },
+  'Cự Môn':      { element: 'thuy', brightness: ['V', 'H', 'M', 'M', 'B', 'B', 'V', 'H', 'M', 'M', 'B', 'V'] },
+  'Thiên Tướng': { element: 'thuy', brightness: ['M', 'Đ', 'M', 'H', 'V', 'Đ', 'M', 'Đ', 'M', 'H', 'V', 'Đ'] },
+  'Thiên Lương': { element: 'moc',  brightness: ['M', 'V', 'M', 'M', 'V', 'H', 'M', 'V', 'H', 'Đ', 'V', 'H'] },
+  'Thất Sát':    { element: 'kim',  brightness: ['M', 'Đ', 'M', 'H', 'H', 'B', 'M', 'Đ', 'M', 'H', 'H', 'B'] },
+  'Phá Quân':    { element: 'thuy', brightness: ['M', 'V', 'H', 'H', 'Đ', 'H', 'M', 'V', 'H', 'H', 'Đ', 'H'] },
 };
 
-// Tứ Hóa by Year Can index (0=Giáp .. 9=Quý): [Lộc, Quyền, Khoa, Kỵ]
-const TU_HOA_TABLE: [string, string, string, string][] = [
-  ['Liêm Trinh', 'Phá Quân', 'Vũ Khúc', 'Thái Dương'], // Giáp
-  ['Thiên Cơ', 'Thiên Lương', 'Tử Vi', 'Thái Âm'],     // Ất
+// Tứ Hóa by Can index (0=Giáp .. 9=Quý): [Lộc, Quyền, Khoa, Kỵ]
+export const TU_HOA_TABLE: [string, string, string, string][] = [
+  ['Liêm Trinh', 'Phá Quân', 'Vũ Khúc', 'Thái Dương'],   // Giáp
+  ['Thiên Cơ', 'Thiên Lương', 'Tử Vi', 'Thái Âm'],       // Ất
   ['Thiên Đồng', 'Thiên Cơ', 'Văn Xương', 'Liêm Trinh'], // Bính
-  ['Thái Âm', 'Thiên Đồng', 'Thiên Cơ', 'Cự Môn'],     // Đinh
-  ['Tham Lang', 'Thái Âm', 'Hữu Bật', 'Thiên Cơ'],     // Mậu
-  ['Vũ Khúc', 'Tham Lang', 'Thiên Lương', 'Văn Khúc'], // Kỷ
-  ['Thái Dương', 'Vũ Khúc', 'Thái Âm', 'Thiên Đồng'],  // Canh
-  ['Cự Môn', 'Thái Dương', 'Văn Khúc', 'Văn Xương'],   // Tân
-  ['Thiên Lương', 'Tử Vi', 'Tả Phù', 'Vũ Khúc'],       // Nhâm
-  ['Phá Quân', 'Cự Môn', 'Thái Âm', 'Tham Lang'],      // Quý
+  ['Thái Âm', 'Thiên Đồng', 'Thiên Cơ', 'Cự Môn'],       // Đinh
+  ['Tham Lang', 'Thái Âm', 'Hữu Bật', 'Thiên Cơ'],       // Mậu
+  ['Vũ Khúc', 'Tham Lang', 'Thiên Lương', 'Văn Khúc'],   // Kỷ
+  ['Thái Dương', 'Vũ Khúc', 'Thái Âm', 'Thiên Đồng'],    // Canh
+  ['Cự Môn', 'Thái Dương', 'Văn Khúc', 'Văn Xương'],     // Tân
+  ['Thiên Lương', 'Tử Vi', 'Tả Phù', 'Vũ Khúc'],         // Nhâm
+  ['Phá Quân', 'Cự Môn', 'Thái Âm', 'Tham Lang'],        // Quý
 ];
 
 const TRANG_SINH_12 = [
   'Tràng Sinh', 'Mộc Dục', 'Quan Đới', 'Lâm Quan', 'Đế Vượng', 'Suy',
   'Bệnh', 'Tử', 'Mộ', 'Tuyệt', 'Thai', 'Dưỡng',
+];
+
+const THAI_TUE_12: { name: string; isMalefic: boolean }[] = [
+  { name: 'Thái Tuế', isMalefic: false },
+  { name: 'Thiếu Dương', isMalefic: false },
+  { name: 'Tang Môn', isMalefic: true },
+  { name: 'Thiếu Âm', isMalefic: false },
+  { name: 'Quan Phù', isMalefic: true },
+  { name: 'Tử Phù', isMalefic: true },
+  { name: 'Tuế Phá', isMalefic: true },
+  { name: 'Long Đức', isMalefic: false },
+  { name: 'Bạch Hổ', isMalefic: true },
+  { name: 'Phúc Đức', isMalefic: false },
+  { name: 'Điếu Khách', isMalefic: true },
+  { name: 'Trực Phù', isMalefic: true },
+];
+
+const BAC_SI_12: { name: string; isMalefic: boolean }[] = [
+  { name: 'Bác Sĩ', isMalefic: false },
+  { name: 'Lực Sĩ', isMalefic: false },
+  { name: 'Thanh Long', isMalefic: false },
+  { name: 'Tiểu Hao', isMalefic: true },
+  { name: 'Tướng Quân', isMalefic: false },
+  { name: 'Tấu Thư', isMalefic: false },
+  { name: 'Phi Liêm', isMalefic: true },
+  { name: 'Hỷ Thần', isMalefic: false },
+  { name: 'Bệnh Phù', isMalefic: true },
+  { name: 'Đại Hao', isMalefic: true },
+  { name: 'Phục Binh', isMalefic: true },
+  { name: 'Quan Phủ', isMalefic: true },
 ];
 
 const MAJOR_STAR_DESC: Record<string, string> = {
@@ -179,11 +245,8 @@ function mod12(n: number): number {
   return ((n % 12) + 12) % 12;
 }
 
-/**
- * Standard Tử Vi placement from Lunar Day (1..30) and Cục number (2..6).
- */
 function getTuViPosition(lunarDay: number, cucNum: number): number {
-  let rem = lunarDay % cucNum;
+  const rem = lunarDay % cucNum;
   let quot = Math.floor(lunarDay / cucNum);
   if (rem === 0) {
     return mod12(2 + quot - 1);
@@ -191,11 +254,127 @@ function getTuViPosition(lunarDay: number, cucNum: number): number {
   const x = cucNum - rem;
   quot = (lunarDay + x) / cucNum;
   if (x % 2 === 1) {
-    // Odd added → move counter-clockwise x steps
     return mod12(2 + quot - 1 - x);
   }
-  // Even added → move clockwise x steps
   return mod12(2 + quot - 1 + x);
+}
+
+/**
+ * Bắc Phái Phi Tinh Tứ Hóa: launches 4 transformations (Lộc, Quyền, Khoa, Kỵ)
+ * from a given Can index and resolves which palace each star resides in.
+ */
+export function getPhiHoaFromCan(
+  canIndex: number,
+  fromChiIndex: number,
+  palaces: Palace[]
+): PhiHoaLink[] {
+  const stars4 = TU_HOA_TABLE[((canIndex % 10) + 10) % 10];
+  const hoaTypes: ('Lộc' | 'Quyền' | 'Khoa' | 'Kỵ')[] = ['Lộc', 'Quyền', 'Khoa', 'Kỵ'];
+  const oppChi = mod12(fromChiIndex + 6);
+
+  return stars4.map((starName, idx) => {
+    const target = palaces.find((p) => p.stars.some((s) => s.name === starName)) ?? palaces[fromChiIndex];
+    let selfType: PhiHoaLink['selfType'] = 'none';
+    if (target.chiIndex === fromChiIndex) selfType = 'lyTam';
+    else if (target.chiIndex === oppChi) selfType = 'huongTam';
+
+    return {
+      hoaType: hoaTypes[idx],
+      starName,
+      fromChiIndex,
+      toChiIndex: target.chiIndex,
+      toPalaceName: target.palaceName,
+      toChi: target.chi,
+      selfType,
+    };
+  });
+}
+
+function detectCachCuc(palaces: Palace[], menhChiIndex: number): CachCucItem[] {
+  const result: CachCucItem[] = [];
+  const tamHopSet = new Set([menhChiIndex, mod12(menhChiIndex + 4), mod12(menhChiIndex + 8)]);
+  const tamPhuongSet = new Set([...tamHopSet, mod12(menhChiIndex + 6)]);
+
+  const hasIn = (set: Set<number>, name: string) =>
+    Array.from(set).some((ci) => palaces[ci].stars.some((s) => s.name === name));
+
+  const menhStars = palaces[menhChiIndex].stars.map((s) => s.name);
+
+  if (
+    hasIn(tamHopSet, 'Tử Vi') &&
+    hasIn(tamHopSet, 'Thiên Phủ') &&
+    hasIn(tamHopSet, 'Vũ Khúc') &&
+    hasIn(tamHopSet, 'Thiên Tướng')
+  ) {
+    result.push({
+      name: 'Tử Phủ Vũ Tướng',
+      tendency: 'Cát',
+      description: 'Cách cục lãnh đạo, quản trị và tài chính vững chắc; có năng lực xây dựng nền tảng bền lâu.',
+    });
+  }
+
+  if (hasIn(tamHopSet, 'Thất Sát') && hasIn(tamHopSet, 'Phá Quân') && hasIn(tamHopSet, 'Tham Lang')) {
+    result.push({
+      name: 'Sát Phá Tham',
+      tendency: 'Trung tính',
+      description: 'Cách cục khai phá, hành động mạnh, ưa đột phá và biến động; hợp tiên phong, kinh doanh hoặc tái cấu trúc.',
+    });
+  }
+
+  if (
+    hasIn(tamHopSet, 'Thiên Cơ') &&
+    hasIn(tamHopSet, 'Thái Âm') &&
+    hasIn(tamHopSet, 'Thiên Đồng') &&
+    hasIn(tamHopSet, 'Thiên Lương')
+  ) {
+    result.push({
+      name: 'Cơ Nguyệt Đồng Lương',
+      tendency: 'Cát',
+      description: 'Cách cục mưu lược, chuyên môn sâu và ổn định; hợp nghiên cứu, quản trị, công chức hoặc cố vấn.',
+    });
+  }
+
+  if (menhStars.includes('Cự Môn') && menhStars.includes('Thái Dương')) {
+    result.push({
+      name: 'Cự Nhật Đồng Cung',
+      tendency: 'Cát',
+      description: 'Tư duy sắc bén kết hợp uy tín và sức lan tỏa; thuận lợi trong truyền thông, pháp lý, giảng dạy.',
+    });
+  }
+
+  const hoaInTamPhuong = new Set(
+    Array.from(tamPhuongSet)
+      .flatMap((ci) => palaces[ci].stars)
+      .map((s) => s.tuHoa)
+      .filter(Boolean)
+  );
+  if (hoaInTamPhuong.has('Lộc') && hoaInTamPhuong.has('Quyền') && hoaInTamPhuong.has('Khoa')) {
+    result.push({
+      name: 'Tam Kỳ Gia Hội (Khoa – Quyền – Lộc)',
+      tendency: 'Cát',
+      description: 'Tam phương tứ chính hội đủ Hóa Lộc, Hóa Quyền, Hóa Khoa — đại cách về danh vọng, tài lộc và quý nhân.',
+    });
+  }
+
+  const satCount = Array.from(tamPhuongSet)
+    .flatMap((ci) => palaces[ci].stars)
+    .filter((s) => ['Kình Dương', 'Đà La', 'Địa Không', 'Địa Kiếp', 'Hỏa Tinh', 'Linh Tinh'].includes(s.name)).length;
+  if (satCount >= 4) {
+    result.push({
+      name: 'Sát Tinh Hội Chiếu Mạnh',
+      tendency: 'Thử thách',
+      description: `Tam phương hội ${satCount} Lục Sát tinh — tăng áp lực cạnh tranh và biến cố bất ngờ, nhưng cũng rèn ý chí sắt đá.`,
+    });
+  }
+
+  if (result.length === 0) {
+    result.push({
+      name: 'Cách Cục Bình Hòa',
+      tendency: 'Trung tính',
+      description: 'Lá số cân bằng giữa nội lực và hoàn cảnh, vận trình biến chuyển rõ rệt theo từng Đại Vận và Lưu Niên.',
+    });
+  }
+  return result;
 }
 
 export function calculateTuVi(input: TuViInput): TuViChart {
@@ -209,36 +388,30 @@ export function calculateTuVi(input: TuViInput): TuViChart {
   const amDuong = `${isYangYear ? 'Dương' : 'Âm'} ${input.gender === 'nam' ? 'Nam' : 'Nữ'}`;
   const isClockwise = (isYangYear && input.gender === 'nam') || (!isYangYear && input.gender === 'nu');
 
-  // Cung Mệnh & Cung Thân (Dần = 2)
   const menhChiIndex = mod12(2 + (lunar.month - 1) - input.hourIndex);
   const thanChiIndex = mod12(2 + (lunar.month - 1) + input.hourIndex);
 
-  // Can of each palace using Ngũ Hổ Độn (Dần gets startCan)
   const danCanIndex = ((yearCanChi.canIndex % 5) * 2 + 2) % 10;
   const palaceCanIndices: number[] = Array.from({ length: 12 }, (_, chiIdx) => {
     const stepsFromDan = mod12(chiIdx - 2);
     return (danCanIndex + stepsFromDan) % 10;
   });
 
-  // Cục from Nạp Âm of Cung Mệnh (Can + Chi of Mệnh)
   const menhNapAm = getNapAm(palaceCanIndices[menhChiIndex], menhChiIndex);
   const cuc = CUC_BY_ELEMENT[menhNapAm.element];
 
-  // Tuần (Tuần Trung Không Vong) based on Year Can Chi
   const tuanStart = mod12(yearCanChi.chiIndex - yearCanChi.canIndex + 10);
   const tuanSet = new Set([tuanStart, mod12(tuanStart + 1)]);
 
-  // Triệt (Triệt Lộ Không Vong) based on Year Can
   const trietPairs: [number, number][] = [
-    [8, 9], // Giáp/Kỷ: Thân-Dậu
-    [6, 7], // Ất/Canh: Ngọ-Mùi
-    [4, 5], // Bính/Tân: Thìn-Tỵ
-    [2, 3], // Đinh/Nhâm: Dần-Mão
-    [0, 1], // Mậu/Quý: Tý-Sửu
+    [8, 9],
+    [6, 7],
+    [4, 5],
+    [2, 3],
+    [0, 1],
   ];
   const trietSet = new Set(trietPairs[yearCanChi.canIndex % 5]);
 
-  // Tứ Hóa lookup
   const [locStar, quyenStar, khoaStar, kyStar] = TU_HOA_TABLE[yearCanChi.canIndex];
   const tuHoaMap: Record<string, 'Lộc' | 'Quyền' | 'Khoa' | 'Kỵ'> = {
     [locStar]: 'Lộc',
@@ -247,9 +420,7 @@ export function calculateTuVi(input: TuViInput): TuViChart {
     [kyStar]: 'Kỵ',
   };
 
-  // Initialize 12 palaces indexed by chiIndex (0..11)
   const palaces: Palace[] = Array.from({ length: 12 }, (_, chiIdx) => {
-    // Palace names run counter-clockwise from Mệnh? No: Mệnh(0), Phụ Mẫu(+1), Phúc Đức(+2)... clockwise!
     const offsetFromMenh = mod12(chiIdx - menhChiIndex);
     const daiVanStep = isClockwise ? offsetFromMenh : mod12(menhChiIndex - chiIdx);
     const daiVan = cuc.number + daiVanStep * 10;
@@ -258,19 +429,18 @@ export function calculateTuVi(input: TuViInput): TuViChart {
       chiIndex: chiIdx,
       chi: CHI[chiIdx],
       chiHan: CHI_HAN[chiIdx],
+      canIndex: palaceCanIndices[chiIdx],
       can: CAN[palaceCanIndices[chiIdx]],
       palaceName: PALACE_NAMES[offsetFromMenh],
       isMenh: chiIdx === menhChiIndex,
       isThan: chiIdx === thanChiIndex,
       daiVan,
-      tieuHanChi: '',
       stars: [],
       hasTuan: tuanSet.has(chiIdx),
       hasTriet: trietSet.has(chiIdx),
     };
   });
 
-  // Helper to push star
   const addStar = (chiIdx: number, name: string, category: StarCategory, element: ElementKey) => {
     const c = mod12(chiIdx);
     const meta = MAJOR_STAR_META[name];
@@ -283,7 +453,7 @@ export function calculateTuVi(input: TuViInput): TuViChart {
     });
   };
 
-  // 1. Place 14 Major Stars
+  // 1. 14 Major Stars
   const tuViPos = getTuViPosition(lunar.day, cuc.number);
   addStar(tuViPos, 'Tử Vi', 'chinh', 'tho');
   addStar(tuViPos - 1, 'Thiên Cơ', 'chinh', 'moc');
@@ -302,16 +472,11 @@ export function calculateTuVi(input: TuViInput): TuViChart {
   addStar(thienPhuPos + 6, 'Thất Sát', 'chinh', 'kim');
   addStar(thienPhuPos + 10, 'Phá Quân', 'chinh', 'thuy');
 
-  // 2. Key Auspicious Auxiliary Stars (Lục Cát Tinh + Lộc Tồn + Thiên Mã + Đào Hoa)
-  const taPhuPos = mod12(4 + (lunar.month - 1));
-  const huuBatPos = mod12(10 - (lunar.month - 1));
-  addStar(taPhuPos, 'Tả Phù', 'cat', 'tho');
-  addStar(huuBatPos, 'Hữu Bật', 'cat', 'thuy');
-
-  const vanXuongPos = mod12(10 - input.hourIndex);
-  const vanKhucPos = mod12(4 + input.hourIndex);
-  addStar(vanXuongPos, 'Văn Xương', 'cat', 'kim');
-  addStar(vanKhucPos, 'Văn Khúc', 'cat', 'thuy');
+  // 2. Lục Cát, Lộc Tồn, Kình Đà, Khôi Việt
+  addStar(4 + (lunar.month - 1), 'Tả Phù', 'cat', 'tho');
+  addStar(10 - (lunar.month - 1), 'Hữu Bật', 'cat', 'thuy');
+  addStar(10 - input.hourIndex, 'Văn Xương', 'cat', 'kim');
+  addStar(4 + input.hourIndex, 'Văn Khúc', 'cat', 'thuy');
 
   const locTonTable = [2, 3, 5, 6, 5, 6, 8, 9, 11, 0];
   const locTonPos = locTonTable[yearCanChi.canIndex];
@@ -324,21 +489,18 @@ export function calculateTuVi(input: TuViInput): TuViChart {
   addStar(khoiTable[yearCanChi.canIndex], 'Thiên Khôi', 'cat', 'hoa');
   addStar(vietTable[yearCanChi.canIndex], 'Thiên Việt', 'cat', 'hoa');
 
-  // 3. Key Malefic Stars (Lục Sát: Kình, Đà, Không, Kiếp, Hỏa, Linh)
-  const diaKiepPos = mod12(11 + input.hourIndex);
-  const diaKhongPos = mod12(11 - input.hourIndex);
-  addStar(diaKhongPos, 'Địa Không', 'sat', 'hoa');
-  addStar(diaKiepPos, 'Địa Kiếp', 'sat', 'hoa');
+  // 3. Lục Sát (Không Kiếp, Hỏa Linh)
+  addStar(11 - input.hourIndex, 'Địa Không', 'sat', 'hoa');
+  addStar(11 + input.hourIndex, 'Địa Kiếp', 'sat', 'hoa');
 
-  // Hỏa Tinh & Linh Tinh by yearChi group
   const hoaStartMap: Record<number, number> = { 2: 1, 6: 1, 10: 1, 8: 2, 0: 2, 4: 2, 5: 3, 9: 3, 1: 3, 11: 9, 3: 9, 7: 9 };
   const linhStartMap: Record<number, number> = { 2: 3, 6: 3, 10: 3, 8: 10, 0: 10, 4: 10, 5: 10, 9: 10, 1: 10, 11: 10, 3: 10, 7: 10 };
   const dir = isClockwise ? 1 : -1;
   addStar(hoaStartMap[yearCanChi.chiIndex] + dir * input.hourIndex, 'Hỏa Tinh', 'sat', 'hoa');
   addStar(linhStartMap[yearCanChi.chiIndex] - dir * input.hourIndex, 'Linh Tinh', 'sat', 'hoa');
 
-  // Thiên Mã, Đào Hoa, Hồng Loan, Thiên Hỷ
-  const thienMaMap = [2, 11, 8, 5]; // Thân-Tý-Thìn→Dần(2), Tỵ-Dậu-Sửu→Hợi(11), Dần-Ngọ-Tuất→Thân(8), Hợi-Mão-Mùi→Tỵ(5)
+  // 4. Extended Nam Phái Auxiliary Stars (Mã, Đào, Hồng, Hỷ, Khốc Hư, Long Phượng, Thai Cáo, Quan Phúc, Hình Riêu)
+  const thienMaMap = [2, 11, 8, 5];
   const daoHoaMap = [9, 6, 3, 0];
   const groupIdx = yearCanChi.chiIndex % 4;
   addStar(thienMaMap[groupIdx], 'Thiên Mã', 'cat', 'hoa');
@@ -346,7 +508,34 @@ export function calculateTuVi(input: TuViInput): TuViChart {
   addStar(3 - yearCanChi.chiIndex, 'Hồng Loan', 'cat', 'thuy');
   addStar(9 - yearCanChi.chiIndex, 'Thiên Hỷ', 'cat', 'thuy');
 
-  // 4. Vòng Tràng Sinh from Cục
+  addStar(6 - yearCanChi.chiIndex, 'Thiên Khốc', 'sat', 'kim');
+  addStar(6 + yearCanChi.chiIndex, 'Thiên Hư', 'sat', 'thuy');
+  addStar(4 + yearCanChi.chiIndex, 'Long Trì', 'cat', 'thuy');
+  addStar(10 - yearCanChi.chiIndex, 'Phượng Các', 'cat', 'tho');
+  addStar(6 + input.hourIndex, 'Thai Phụ', 'cat', 'kim');
+  addStar(2 + input.hourIndex, 'Phong Cáo', 'cat', 'tho');
+  addStar(9 + (lunar.month - 1), 'Thiên Hình', 'sat', 'hoa');
+  addStar(1 + (lunar.month - 1), 'Thiên Riêu', 'sat', 'thuy');
+
+  const thienQuanTable = [7, 4, 5, 2, 3, 9, 11, 9, 10, 6];
+  const thienPhucTable = [9, 8, 0, 11, 3, 2, 6, 5, 6, 5];
+  addStar(thienQuanTable[yearCanChi.canIndex], 'Thiên Quan', 'cat', 'hoa');
+  addStar(thienPhucTable[yearCanChi.canIndex], 'Thiên Phúc', 'cat', 'tho');
+
+  // 5. Vòng Thái Tuế (12 stars clockwise from yearChi)
+  for (let i = 0; i < 12; i++) {
+    const item = THAI_TUE_12[i];
+    addStar(yearCanChi.chiIndex + i, item.name, 'thaiTue', item.isMalefic ? 'hoa' : 'tho');
+  }
+
+  // 6. Vòng Bác Sĩ (12 stars from Lộc Tồn, clockwise if Dương Nam/Âm Nữ)
+  for (let i = 0; i < 12; i++) {
+    const item = BAC_SI_12[i];
+    const pos = isClockwise ? mod12(locTonPos + i) : mod12(locTonPos - i);
+    addStar(pos, item.name, 'bacSi', item.isMalefic ? 'hoa' : 'thuy');
+  }
+
+  // 7. Vòng Tràng Sinh from Cục
   const trangSinhStart: Record<number, number> = { 2: 8, 3: 11, 4: 5, 5: 8, 6: 2 };
   const tsStart = trangSinhStart[cuc.number];
   for (let i = 0; i < 12; i++) {
@@ -354,7 +543,9 @@ export function calculateTuVi(input: TuViInput): TuViChart {
     addStar(pos, TRANG_SINH_12[i], 'trangSinh', 'tho');
   }
 
-  // 5. Generate structured commentary
+  const cachCuc = detectCachCuc(palaces, menhChiIndex);
+
+  // Commentary
   const banMenh = yearCanChi.napAm;
   const rel = getElementRelation(cuc.element, banMenh.element);
   const relTextMap: Record<typeof rel, string> = {
@@ -409,6 +600,7 @@ export function calculateTuVi(input: TuViInput): TuViChart {
     thanChiIndex,
     palaces,
     tuHoaMap,
+    cachCuc,
     overview: {
       menhCucRelation: relTextMap[rel],
       amDuongNote,
@@ -417,6 +609,137 @@ export function calculateTuVi(input: TuViInput): TuViChart {
       taiQuanSummary,
       phuTheSummary,
     },
+  };
+}
+
+/**
+ * 5-Layer Ứng Kỳ Calculation (Bản Mệnh → Đại Vận → Lưu Niên → Lưu Nguyệt (Đẩu Quân) → Lưu Nhật)
+ */
+export function calculateTuViTiming(
+  chart: TuViChart,
+  targetDay: number,
+  targetMonth: number,
+  targetYear: number
+): TuViTimingResult {
+  const targetLunar = convertSolar2Lunar(targetDay, targetMonth, targetYear, 7);
+  const targetYearCanChi = getYearCanChi(targetLunar.year);
+  const targetDayCanChi = getDayCanChi(targetLunar.jd);
+
+  // Tuổi âm (tuổi mụ)
+  const age = Math.max(1, targetLunar.year - chart.lunar.year + 1);
+
+  // 1. Đại Vận palace covering current age
+  const daiVanPalace =
+    chart.palaces.find((p) => age >= p.daiVan && age <= p.daiVan + 9) ?? chart.palaces[chart.menhChiIndex];
+
+  // 2. Lưu Niên palace = Địa Chi of target lunar year
+  const luuNienPalace = chart.palaces[targetYearCanChi.chiIndex];
+
+  // 3. Lưu Nguyệt palace (Đẩu Quân): from Lưu Niên counter-clockwise (birthMonth - 1), clockwise birthHour = Tháng 1
+  const thang1Chi = mod12(luuNienPalace.chiIndex - (chart.lunar.month - 1) + chart.input.hourIndex);
+  const luuNguyetChi = mod12(thang1Chi + (targetLunar.month - 1));
+  const luuNguyetPalace = chart.palaces[luuNguyetChi];
+
+  // 4. Lưu Nhật palace: from Lưu Nguyệt as day 1, clockwise (targetLunar.day - 1)
+  const luuNhatChi = mod12(luuNguyetChi + (targetLunar.day - 1));
+  const luuNhatPalace = chart.palaces[luuNhatChi];
+
+  // Bắc Phái Phi Tinh Tứ Hóa for Đại Vận, Lưu Niên, Lưu Nhật
+  const daiVanPhiHoa = getPhiHoaFromCan(daiVanPalace.canIndex, daiVanPalace.chiIndex, chart.palaces);
+  const luuNienPhiHoa = getPhiHoaFromCan(targetYearCanChi.canIndex, luuNienPalace.chiIndex, chart.palaces);
+  const luuNhatPhiHoa = getPhiHoaFromCan(targetDayCanChi.canIndex, luuNhatPalace.chiIndex, chart.palaces);
+
+  const activations: string[] = [];
+  let score = 0;
+
+  // Check Lưu Nhật palace stars & natal role
+  const lnMajors = luuNhatPalace.stars.filter((s) => s.category === 'chinh');
+  const lnSats = luuNhatPalace.stars.filter((s) => s.category === 'sat');
+  const lnCats = luuNhatPalace.stars.filter((s) => s.category === 'cat');
+
+  activations.push(
+    `Lưu Nhật tại cung ${luuNhatPalace.palaceName} (${luuNhatPalace.can} ${luuNhatPalace.chi}) — chủ đề chính trong ngày xoay quanh ${luuNhatPalace.palaceName.toLowerCase()}.`
+  );
+
+  if (lnCats.length >= 2) {
+    score += 1;
+    activations.push(`Cung Lưu Nhật hội nhiều cát tinh (${lnCats.slice(0, 4).map((s) => s.name).join(', ')}) hỗ trợ thuận lợi.`);
+  }
+  if (lnSats.length >= 2) {
+    score -= 1;
+    activations.push(`Cung Lưu Nhật gặp sát tinh (${lnSats.slice(0, 4).map((s) => s.name).join(', ')}) — cần đề phòng nóng vội hoặc phát sinh đột xuất.`);
+  }
+
+  // Check Lưu Nhật Tứ Hóa hitting key active palaces (Mệnh, Đại Vận, Lưu Niên, Lưu Nhật)
+  const keyChiSet = new Set([
+    chart.menhChiIndex,
+    daiVanPalace.chiIndex,
+    luuNienPalace.chiIndex,
+    luuNhatPalace.chiIndex,
+  ]);
+
+  luuNhatPhiHoa.forEach((link) => {
+    const hitsKey = keyChiSet.has(link.toChiIndex);
+    const oppHit = keyChiSet.has(mod12(link.toChiIndex + 6));
+    if (link.hoaType === 'Lộc' && (hitsKey || oppHit)) {
+      score += 1;
+      activations.push(
+        `Lưu Nhật Hóa Lộc (${link.starName}) nhập cung ${link.toPalaceName} (${link.toChi}) — kích hoạt cơ hội, tài khí và nhân duyên.`
+      );
+    }
+    if (link.hoaType === 'Khoa' && hitsKey) {
+      score += 0.5;
+      activations.push(
+        `Lưu Nhật Hóa Khoa (${link.starName}) nhập cung ${link.toPalaceName} (${link.toChi}) — có quý nhân hoặc giải pháp sáng suốt hóa giải vướng mắc.`
+      );
+    }
+    if (link.hoaType === 'Kỵ' && (hitsKey || oppHit)) {
+      score -= 1;
+      activations.push(
+        `Lưu Nhật Hóa Kỵ (${link.starName}) tác động cung ${link.toPalaceName} (${link.toChi}) — điểm nghẽn dễ gây trở ngại, hiểu lầm hoặc áp lực.`
+      );
+    }
+  });
+
+  // Check overlapping Lưu Niên Hóa Kỵ / Hóa Lộc with Lưu Nhật
+  const lnKy = luuNienPhiHoa.find((l) => l.hoaType === 'Kỵ');
+  const lnLoc = luuNienPhiHoa.find((l) => l.hoaType === 'Lộc');
+  if (lnKy && (lnKy.toChiIndex === luuNhatPalace.chiIndex || mod12(lnKy.toChiIndex + 6) === luuNhatPalace.chiIndex)) {
+    score -= 1;
+    activations.push(
+      `Ứng kỳ chồng tầng: Lưu Nhật chạm đúng cung mang Lưu Niên Hóa Kỵ (${lnKy.starName} tại ${lnKy.toPalaceName}) — dễ kích hoạt chủ đề áp lực của cả năm.`
+    );
+  }
+  if (lnLoc && (lnLoc.toChiIndex === luuNhatPalace.chiIndex || mod12(lnLoc.toChiIndex + 6) === luuNhatPalace.chiIndex)) {
+    score += 1;
+    activations.push(
+      `Ứng kỳ chồng tầng: Lưu Nhật chạm cung mang Lưu Niên Hóa Lộc (${lnLoc.starName} tại ${lnLoc.toPalaceName}) — dễ đón tin vui hoặc cơ hội đã ấp ủ trong năm.`
+    );
+  }
+
+  const clampedScore = Math.max(-2, Math.min(2, Math.round(score)));
+  const tone: TuViTimingResult['tone'] =
+    clampedScore >= 1 ? 'Thuận lợi' : clampedScore <= -1 ? 'Cẩn trọng' : 'Cân bằng';
+
+  const summary = `Ngày ${String(targetDay).padStart(2, '0')}/${String(targetMonth).padStart(2, '0')}/${targetYear} (${targetDayCanChi.label}, ${targetLunar.day}/${targetLunar.month} ÂL) có Lưu Nhật tại ${luuNhatPalace.palaceName} (${lnMajors.map((s) => s.name).join(', ') || 'Vô Chính Diệu'}). Trạng thái Tử Vi 5 tầng: ${tone}.`;
+
+  return {
+    targetDateStr: `${String(targetDay).padStart(2, '0')}/${String(targetMonth).padStart(2, '0')}/${targetYear}`,
+    targetLunar,
+    targetYearCanChi,
+    targetDayCanChi,
+    age,
+    daiVanPalace,
+    luuNienPalace,
+    luuNguyetPalace,
+    luuNhatPalace,
+    daiVanPhiHoa,
+    luuNienPhiHoa,
+    luuNhatPhiHoa,
+    activations,
+    score: clampedScore,
+    tone,
+    summary,
   };
 }
 

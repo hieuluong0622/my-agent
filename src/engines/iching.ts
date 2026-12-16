@@ -3,7 +3,7 @@
  * Complete 8 Trigrams and 64 King Wen Hexagrams with Vietnamese interpretation.
  */
 
-import type { ElementKey } from './lunar';
+import { convertSolar2Lunar, getYearCanChi, hourToChiIndex, type ElementKey } from './lunar';
 
 export interface Trigram {
   id: number;        // Tiên Thiên / Bát Quái index 0..7 (bits bottom-to-top: 1=Dương, 0=Âm)
@@ -420,15 +420,21 @@ export function tossThreeCoins(): { coins: [number, number, number]; value: Line
 }
 
 export function castByTime(date: Date = new Date()): LineValue[] {
-  // Mai Hoa Dịch Số: Upper = (Y+M+D) % 8, Lower = (Y+M+D+H) % 8, Moving = (Y+M+D+H) % 6
-  const y = date.getFullYear();
-  const m = date.getMonth() + 1;
-  const d = date.getDate();
-  const h = date.getHours() + 1;
+  // Chuẩn Mai Hoa Dịch Số (Thiệu Khang Tiết):
+  // Dùng số Địa Chi năm Âm lịch (Tý=1..Hợi=12), Tháng Âm (1..12), Ngày Âm (1..30), Địa Chi giờ (Tý=1..Hợi=12)
+  const lunar = convertSolar2Lunar(date.getDate(), date.getMonth() + 1, date.getFullYear(), 7);
+  const yearChiNum = getYearCanChi(lunar.year).chiIndex + 1; // 1..12
+  const monthNum = lunar.month;
+  const dayNum = lunar.day;
+  const hourChiNum = hourToChiIndex(date.getHours()) + 1; // 1..12
 
-  const upperIdx = (y + m + d) % 8; // 0..7 -> Tiên Thiên 1..8
-  const lowerIdx = (y + m + d + h) % 8;
-  const movingLine = ((y + m + d + h) % 6) || 6; // 1..6
+  const upperRem = (yearChiNum + monthNum + dayNum) % 8;
+  const lowerRem = (yearChiNum + monthNum + dayNum + hourChiNum) % 8;
+  const movingLine = ((yearChiNum + monthNum + dayNum + hourChiNum) % 6) || 6; // 1..6
+
+  // Tiên Thiên Bát Quái: 1=Càn(0), 2=Đoài(1), ..., 7=Cấn(6), 8(0)=Khôn(7)
+  const upperIdx = upperRem === 0 ? 7 : upperRem - 1;
+  const lowerIdx = lowerRem === 0 ? 7 : lowerRem - 1;
 
   const upper = TRIGRAMS[upperIdx];
   const lower = TRIGRAMS[lowerIdx];

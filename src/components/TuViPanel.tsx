@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { BookmarkPlus, Compass, Sparkles } from 'lucide-react';
+import { BookmarkPlus, Compass, GitBranch, Sparkles } from 'lucide-react';
 import { ELEMENTS, HOUR_LABELS } from '../engines/lunar';
 import {
   type Gender,
@@ -7,14 +7,12 @@ import {
   type TuViInput,
   calculateTuVi,
   getPalaceCommentary,
+  getPhiHoaFromCan,
   getRelatedPalaceIndices,
 } from '../engines/tuvi';
+import type { AiSettings } from '../services/gemini';
+import { AiAnalysisBox } from './AiAnalysisBox';
 
-// 4x4 grid placement of the 12 Earthly Branches (chiIndex):
-// Row 1: Tỵ(5), Ngọ(6), Mùi(7), Thân(8)
-// Row 2: Thìn(4), [Center 2x2], Dậu(9)
-// Row 3: Mão(3), [Center 2x2], Tuất(10)
-// Row 4: Dần(2), Sửu(1), Tý(0), Hợi(11)
 const BOARD_LAYOUT: { chiIndex: number; col: number; row: number }[] = [
   { chiIndex: 5, col: 1, row: 1 },
   { chiIndex: 6, col: 2, row: 1 },
@@ -34,13 +32,21 @@ interface TuViPanelProps {
   input: TuViInput;
   onChangeInput: (next: TuViInput) => void;
   onSaveHistory: (label: string, payload: TuViInput) => void;
+  aiSettings: AiSettings;
+  onOpenSettings: () => void;
 }
 
-export const TuViPanel: React.FC<TuViPanelProps> = ({ input, onChangeInput, onSaveHistory }) => {
+export const TuViPanel: React.FC<TuViPanelProps> = ({
+  input,
+  onChangeInput,
+  onSaveHistory,
+  aiSettings,
+  onOpenSettings,
+}) => {
   const [form, setForm] = useState<TuViInput>(input);
   const [selectedChi, setSelectedChi] = useState<number | null>(null);
+  const [showPhiHoa, setShowPhiHoa] = useState<boolean>(true);
 
-  // Sync when loaded from history
   React.useEffect(() => {
     setForm(input);
     setSelectedChi(null);
@@ -51,43 +57,93 @@ export const TuViPanel: React.FC<TuViPanelProps> = ({ input, onChangeInput, onSa
   const activePalace: Palace = chart.palaces[activeChi];
   const related = useMemo(() => getRelatedPalaceIndices(activeChi), [activeChi]);
 
+  // Bắc Phái Phi Tinh Tứ Hóa from the currently selected palace's Can
+  const activePhiHoa = useMemo(
+    () => getPhiHoaFromCan(activePalace.canIndex, activePalace.chiIndex, chart.palaces),
+    [activePalace, chart.palaces]
+  );
+
+  const phiHoaByTargetChi = useMemo(() => {
+    const map = new Map<number, string[]>();
+    if (!showPhiHoa) return map;
+    activePhiHoa.forEach((link) => {
+      const list = map.get(link.toChiIndex) ?? [];
+      list.push(`Phi ${link.hoaType}`);
+      map.set(link.toChiIndex, list);
+    });
+    return map;
+  }, [activePhiHoa, showPhiHoa]);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const clampedDay = Math.min(31, Math.max(1, Number(form.day) || 1));
-    const clampedMonth = Math.min(12, Math.max(1, Number(form.month) || 1));
-    const clampedYear = Math.min(2100, Math.max(1900, Number(form.year) || 1995));
     const next: TuViInput = {
       ...form,
       name: form.name.trim() || 'Đương Số',
-      day: clampedDay,
-      month: clampedMonth,
-      year: clampedYear,
+      day: Math.min(31, Math.max(1, Number(form.day) || 1)),
+      month: Math.min(12, Math.max(1, Number(form.month) || 1)),
+      year: Math.min(2100, Math.max(1900, Number(form.year) || 1995)),
     };
     setForm(next);
     onChangeInput(next);
     setSelectedChi(null);
   };
 
+  const aiPayload = useMemo(
+    () => ({
+      duongSo: chart.input.name,
+      amDuong: chart.amDuong,
+      duongLich: `${chart.input.day}/${chart.input.month}/${chart.input.year}`,
+      amLich: `${chart.lunar.day}/${chart.lunar.month}/${chart.lunar.year}`,
+      banMenh: chart.banMenh.name,
+      cuc: chart.cuc.name,
+      cachCuc: chart.cachCuc.map((c) => c.name),
+      cungDangChon: `${activePalace.palaceName} (${activePalace.can} ${activePalace.chi})`,
+      phiHoaCungDangChon: activePhiHoa.map(
+        (l) => `Phi ${l.hoaType} (${l.starName}) → ${l.toPalaceName}${l.selfType !== 'none' ? ` [${l.selfType === 'lyTam' ? 'Tự Hóa Ly Tâm' : 'Tự Hóa Hướng Tâm'}]` : ''}`
+      ),
+      cacCung: chart.palaces.map((p) => ({
+        cung: p.palaceName,
+        canChi: `${p.can} ${p.chi}`,
+        daiVan: p.daiVan,
+        chinhTinh: p.stars.filter((s) => s.category === 'chinh').map((s) => `${s.name}(${s.brightness}${s.tuHoa ? `,H.${s.tuHoa}` : ''})`),
+        catSat: p.stars.filter((s) => s.category === 'cat' || s.category === 'sat').map((s) => s.name),
+        tuanTriet: [p.hasTuan ? 'Tuần' : '', p.hasTriet ? 'Triệt' : ''].filter(Boolean),
+      })),
+    }),
+    [chart, activePalace, activePhiHoa]
+  );
+
   return (
     <section aria-label="Lập lá số Tử Vi Đẩu Số">
       {/* Form Bar */}
       <div className="panel-card">
         <div className="section-header">
-          <h2>Lập Lá Số Tử Vi Đẩu Số</h2>
-          <button
-            id="tuvi-save-btn"
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() =>
-              onSaveHistory(
-                `${chart.input.name} · ${chart.input.day}/${chart.input.month}/${chart.input.year}`,
-                chart.input
-              )
-            }
-          >
-            <BookmarkPlus size={15} />
-            Lưu lá số
-          </button>
+          <h2>Lập Lá Số Tử Vi Đẩu Số (Nam Phái + Bắc Phái Tứ Hóa)</h2>
+          <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+            <button
+              id="tuvi-phihoa-toggle"
+              type="button"
+              className={`btn btn-sm ${showPhiHoa ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => setShowPhiHoa((v) => !v)}
+            >
+              <GitBranch size={14} />
+              {showPhiHoa ? 'Đang bật Phi Tinh Tứ Hóa' : 'Bật Phi Tinh Tứ Hóa'}
+            </button>
+            <button
+              id="tuvi-save-btn"
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() =>
+                onSaveHistory(
+                  `${chart.input.name} · ${chart.input.day}/${chart.input.month}/${chart.input.year}`,
+                  chart.input
+                )
+              }
+            >
+              <BookmarkPlus size={15} />
+              Lưu lá số
+            </button>
+          </div>
         </div>
 
         <form className="input-form-grid" onSubmit={handleSubmit}>
@@ -179,10 +235,13 @@ export const TuViPanel: React.FC<TuViPanelProps> = ({ input, onChangeInput, onSa
           const isSelected = activeChi === chiIndex;
           const isTamHop = related.tamHop.includes(chiIndex);
           const isXungChieu = related.xungChieu === chiIndex;
+          const incomingPhi = phiHoaByTargetChi.get(chiIndex) ?? [];
 
           const majors = p.stars.filter((s) => s.category === 'chinh');
           const cats = p.stars.filter((s) => s.category === 'cat');
           const sats = p.stars.filter((s) => s.category === 'sat');
+          const thaiTue = p.stars.find((s) => s.category === 'thaiTue');
+          const bacSi = p.stars.find((s) => s.category === 'bacSi');
           const trangSinh = p.stars.find((s) => s.category === 'trangSinh');
 
           return (
@@ -209,6 +268,20 @@ export const TuViPanel: React.FC<TuViPanelProps> = ({ input, onChangeInput, onSa
                   <span className={`palace-name ${p.isMenh ? 'is-menh' : ''}`}>{p.palaceName}</span>
                   <span className="palace-daivan">{p.daiVan}</span>
                 </div>
+
+                {/* Incoming Bắc Phái Phi Hóa badges */}
+                {incomingPhi.length > 0 && (
+                  <div style={{ display: 'flex', gap: 3, flexWrap: 'wrap', marginBottom: 4 }}>
+                    {incomingPhi.map((lbl) => (
+                      <span
+                        key={lbl}
+                        className={`phi-chip ${lbl.includes('Kỵ') ? 'is-ky' : 'is-cat'}`}
+                      >
+                        {lbl}
+                      </span>
+                    ))}
+                  </div>
+                )}
 
                 {/* 14 Major Stars */}
                 <div className="palace-stars-major">
@@ -250,7 +323,9 @@ export const TuViPanel: React.FC<TuViPanelProps> = ({ input, onChangeInput, onSa
               </div>
 
               <div className="palace-footer">
-                <span>{trangSinh?.name}</span>
+                <span title="Vòng Thái Tuế · Bác Sĩ · Tràng Sinh">
+                  {thaiTue?.name} · {bacSi?.name} · {trangSinh?.name}
+                </span>
                 <div className="palace-markers">
                   {p.isThan && <span className="marker-pill marker-than">Thân</span>}
                   {p.hasTuan && <span className="marker-pill">Tuần</span>}
@@ -311,8 +386,8 @@ export const TuViPanel: React.FC<TuViPanelProps> = ({ input, onChangeInput, onSa
             </div>
           </div>
 
-          <div style={{ textAlign: 'center', fontSize: '0.75rem', color: 'var(--ink-muted)', marginTop: '0.25rem' }}>
-            Nhấn vào bất kỳ cung nào để xem Tam Hợp, Xung Chiếu và luận giải chi tiết
+          <div style={{ textAlign: 'center', fontSize: '0.74rem', color: 'var(--ink-muted)', marginTop: '0.2rem' }}>
+            Nhấn vào cung bất kỳ để xem Tam Hợp, Xung Chiếu &amp; Phi Tinh Tứ Hóa (Bắc Phái)
           </div>
         </div>
       </div>
@@ -336,12 +411,12 @@ export const TuViPanel: React.FC<TuViPanelProps> = ({ input, onChangeInput, onSa
         </span>
       </div>
 
-      {/* Selected Palace Commentary */}
+      {/* Selected Palace Commentary + Bắc Phái Phi Tinh Tứ Hóa */}
       <div className="panel-card" style={{ marginTop: '1.25rem' }}>
         <div className="section-header">
           <h2>
             <Compass size={18} style={{ verticalAlign: '-3px', marginRight: 6, color: 'var(--accent-vermilion)' }} />
-            Luận Giải Cung {activePalace.palaceName} ({activePalace.can} {activePalace.chi} · Đại vận {activePalace.daiVan}–
+            Cung {activePalace.palaceName} ({activePalace.can} {activePalace.chi} · Đại vận {activePalace.daiVan}–
             {activePalace.daiVan + 9} tuổi)
           </h2>
           <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
@@ -349,16 +424,49 @@ export const TuViPanel: React.FC<TuViPanelProps> = ({ input, onChangeInput, onSa
             {activePalace.isThan && <span className="tag tag-ochre">Cung Thân</span>}
           </div>
         </div>
+
         <p style={{ margin: 0, fontSize: '0.9rem', whiteSpace: 'pre-line' }}>
           {getPalaceCommentary(activePalace, chart.palaces)}
         </p>
+
+        {showPhiHoa && (
+          <div style={{ marginTop: '1rem', paddingTop: '0.85rem', borderTop: '1px dashed var(--border-hairline)' }}>
+            <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--ink-secondary)', marginBottom: '0.5rem' }}>
+              BẮC PHÁI PHI TINH TỨ HÓA TỪ CAN CUNG {activePalace.palaceName.toUpperCase()} ({activePalace.can}):
+            </div>
+            <div className="phihoa-grid">
+              {activePhiHoa.map((link) => (
+                <div key={link.hoaType} className="phihoa-pill">
+                  <strong style={{ color: link.hoaType === 'Kỵ' ? 'var(--accent-vermilion)' : 'var(--el-moc)' }}>
+                    Phi {link.hoaType}
+                  </strong>{' '}
+                  ({link.starName}) → <strong>{link.toPalaceName}</strong> ({link.toChi})
+                  {link.selfType === 'lyTam' && <span className="tag tag-vermilion" style={{ marginLeft: 6 }}>Tự Hóa Ly Tâm</span>}
+                  {link.selfType === 'huongTam' && <span className="tag tag-ochre" style={{ marginLeft: 6 }}>Tự Hóa Hướng Tâm</span>}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* Overview Analysis Grid */}
+      {/* Cách Cục & Overview */}
       <div className="panel-card">
         <div className="section-header">
-          <h2>Phân Tích Tổng Quan Lá Số</h2>
+          <h2>Cách Cục Nam Phái &amp; Tổng Quan Lá Số</h2>
           <span className="section-meta">{chart.overview.amDuongNote}</span>
+        </div>
+
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.9rem' }}>
+          {chart.cachCuc.map((cc) => (
+            <span
+              key={cc.name}
+              className={`tag ${cc.tendency === 'Cát' ? 'tag-moc' : cc.tendency === 'Thử thách' ? 'tag-vermilion' : 'tag-ochre'}`}
+              title={cc.description}
+            >
+              {cc.name}
+            </span>
+          ))}
         </div>
 
         <div className="analysis-grid">
@@ -384,6 +492,16 @@ export const TuViPanel: React.FC<TuViPanelProps> = ({ input, onChangeInput, onSa
           </div>
         </div>
       </div>
+
+      {/* Gemini AI Box */}
+      <AiAnalysisBox
+        mode="tuvi"
+        title="Luận Giải Sâu Lá Số Tử Vi Với Gemini AI"
+        placeholder="VD: Phân tích sâu cung Quan Lộc & Tài Bạch kết hợp Phi Tinh Tứ Hóa..."
+        chartData={aiPayload}
+        aiSettings={aiSettings}
+        onOpenSettings={onOpenSettings}
+      />
     </section>
   );
 };

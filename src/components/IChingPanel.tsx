@@ -10,9 +10,14 @@ import {
   tossThreeCoins,
 } from '../engines/iching';
 
+import type { AiSettings } from '../services/gemini';
+import { AiAnalysisBox } from './AiAnalysisBox';
+
 interface IChingPanelProps {
   onSaveHistory: (label: string, result: DivinationResult) => void;
   loadedResult: DivinationResult | null;
+  aiSettings: AiSettings;
+  onOpenSettings: () => void;
 }
 
 const LINE_OPTIONS: { value: LineValue; label: string }[] = [
@@ -59,7 +64,12 @@ const HexagramFigure: React.FC<{
   );
 };
 
-export const IChingPanel: React.FC<IChingPanelProps> = ({ onSaveHistory, loadedResult }) => {
+export const IChingPanel: React.FC<IChingPanelProps> = ({
+  onSaveHistory,
+  loadedResult,
+  aiSettings,
+  onOpenSettings,
+}) => {
   const [mode, setMode] = useState<'coins' | 'time' | 'manual' | 'lookup'>('coins');
   const [question, setQuestion] = useState('Công việc và kế hoạch sắp tới nên tiến hay thủ?');
   const [castLines, setCastLines] = useState<LineValue[]>(() => castByTime(new Date()));
@@ -437,6 +447,23 @@ export const IChingPanel: React.FC<IChingPanelProps> = ({ onSaveHistory, loadedR
               </div>
             )}
           </div>
+
+          <AiAnalysisBox
+            mode="iching"
+            title="Luận Giải Sâu Quẻ Dịch Với Gemini AI"
+            placeholder="VD: Phân tích chi tiết Hào Động và lời khuyên hành động cho câu hỏi trên..."
+            chartData={{
+              cauHoi: result.question,
+              phuongPhap: result.method,
+              queChu: `#${result.primary.number} ${result.primary.name} (${result.primary.hanzi})`,
+              queHo: `#${result.nuclear.number} ${result.nuclear.name}`,
+              queBien: result.changed ? `#${result.changed.number} ${result.changed.name}` : 'Quẻ tĩnh',
+              haoDong: result.movingLines,
+              cacHao: result.lines,
+            }}
+            aiSettings={aiSettings}
+            onOpenSettings={onOpenSettings}
+          />
         </>
       ) : (
         /* Selected Hexagram Detail in Lookup Mode */

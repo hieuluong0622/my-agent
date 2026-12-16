@@ -3,14 +3,24 @@ import { BookmarkPlus, Flame, Scale } from 'lucide-react';
 import { ELEMENTS } from '../engines/lunar';
 import { type BaziInput, calculateBazi } from '../engines/bazi';
 import type { Gender } from '../engines/tuvi';
+import type { AiSettings } from '../services/gemini';
+import { AiAnalysisBox } from './AiAnalysisBox';
 
 interface BaziPanelProps {
   input: BaziInput;
   onChangeInput: (next: BaziInput) => void;
   onSaveHistory: (label: string, payload: BaziInput) => void;
+  aiSettings: AiSettings;
+  onOpenSettings: () => void;
 }
 
-export const BaziPanel: React.FC<BaziPanelProps> = ({ input, onChangeInput, onSaveHistory }) => {
+export const BaziPanel: React.FC<BaziPanelProps> = ({
+  input,
+  onChangeInput,
+  onSaveHistory,
+  aiSettings,
+  onOpenSettings,
+}) => {
   const [form, setForm] = useState<BaziInput>(input);
 
   React.useEffect(() => {
@@ -34,6 +44,28 @@ export const BaziPanel: React.FC<BaziPanelProps> = ({ input, onChangeInput, onSa
     setForm(next);
     onChangeInput(next);
   };
+
+  const aiPayload = useMemo(
+    () => ({
+      duongSo: chart.input.name,
+      tietKhi: chart.solarTerm,
+      tuTru: chart.pillars.map((p) => ({
+        tru: p.title,
+        canChi: p.canChi.label,
+        thapThan: p.canTenGod,
+        tangCan: p.hiddenStems.map((h) => `${h.can}(${h.tenGod})`),
+        napAm: p.canChi.napAm.name,
+        truongSinh: p.truongSinh,
+      })),
+      nhatChu: `${chart.dayMaster.archetypeTitle} — ${chart.strength.level} (${chart.strength.supportRatio}%)`,
+      nguHanh: chart.elementStats.map((e) => `${e.name}: ${e.percent}% (${e.status})`),
+      hinhXungHopHai: chart.natalRelations.map((r) => `${r.type}: ${r.label}`),
+      dungThan: chart.dungThan.dung.map((e) => ELEMENTS[e].name),
+      kyThan: chart.dungThan.ky.map((e) => ELEMENTS[e].name),
+      daiVan: chart.daiVan.map((d) => `${d.startAge}-${d.endAge}t: ${d.canChi.label} (${d.canTenGod})`),
+    }),
+    [chart]
+  );
 
   return (
     <section aria-label="Lập lá số Bát Tự Tứ Trụ">
@@ -161,7 +193,6 @@ export const BaziPanel: React.FC<BaziPanelProps> = ({ input, onChangeInput, onSa
                 <span className={`tag ${isDay ? 'tag-vermilion' : ''}`}>{p.canTenGod}</span>
               </div>
 
-              {/* Thiên Can */}
               <div className="pillar-glyph-row">
                 <span className="glyph-han" style={{ color: canEl.color }}>
                   {p.canChi.canHan}
@@ -171,7 +202,6 @@ export const BaziPanel: React.FC<BaziPanelProps> = ({ input, onChangeInput, onSa
                 </span>
               </div>
 
-              {/* Địa Chi */}
               <div className="pillar-glyph-row" style={{ borderTop: '1px dotted var(--border-hairline)' }}>
                 <span className="glyph-han" style={{ color: chiEl.color }}>
                   {p.canChi.chiHan}
@@ -181,7 +211,6 @@ export const BaziPanel: React.FC<BaziPanelProps> = ({ input, onChangeInput, onSa
                 </span>
               </div>
 
-              {/* Tàng Can */}
               <div className="hidden-stems-box">
                 <div style={{ fontSize: '0.68rem', color: 'var(--ink-muted)', marginBottom: 4, textTransform: 'uppercase' }}>
                   Tàng Can
@@ -219,7 +248,7 @@ export const BaziPanel: React.FC<BaziPanelProps> = ({ input, onChangeInput, onSa
         <div className="section-header">
           <h2>
             <Scale size={18} style={{ verticalAlign: '-3px', marginRight: 6, color: 'var(--accent-vermilion)' }} />
-            Phân Tích Nhật Chủ &amp; Cân Bằng Ngũ Hành
+            Phân Tích Nhật Chủ, Hình–Xung–Hợp–Hại &amp; Ngũ Hành
           </h2>
           <span className="section-meta">
             Tiết khí: <strong>{chart.solarTerm}</strong> · Nhật Chủ:{' '}
@@ -230,7 +259,6 @@ export const BaziPanel: React.FC<BaziPanelProps> = ({ input, onChangeInput, onSa
         </div>
 
         <div className="analysis-grid">
-          {/* Five Elements Bar Chart */}
           <div className="analysis-block">
             <h3>Tỷ Lệ Ngũ Hành (Có Trọng Số Nguyệt Lệnh)</h3>
             <div className="elements-bar-list" style={{ marginTop: '0.75rem' }}>
@@ -253,7 +281,6 @@ export const BaziPanel: React.FC<BaziPanelProps> = ({ input, onChangeInput, onSa
             </div>
           </div>
 
-          {/* Day Master & Strength */}
           <div className="analysis-block">
             <h3>
               {chart.dayMaster.archetypeTitle} · <span className="tag tag-vermilion">{chart.strength.level}</span>
@@ -261,6 +288,24 @@ export const BaziPanel: React.FC<BaziPanelProps> = ({ input, onChangeInput, onSa
             <p>{chart.dayMaster.archetypeDesc}</p>
             <p style={{ marginTop: '0.6rem', color: 'var(--ink-secondary)' }}>{chart.strength.explanation}</p>
           </div>
+        </div>
+
+        {/* Hình Xung Hợp Hại in Natal Chart */}
+        <div className="analysis-block" style={{ marginTop: '1rem' }}>
+          <h3>Quan Hệ Hình – Xung – Hợp – Hại Trong Bản Mệnh</h3>
+          {chart.natalRelations.length === 0 ? (
+            <p style={{ color: 'var(--ink-muted)' }}>
+              Tứ Trụ bản mệnh không có Xung, Hình hay Hại rõ rệt — khí cục tương đối thuần hòa.
+            </p>
+          ) : (
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.4rem' }}>
+              {chart.natalRelations.map((r, i) => (
+                <span key={i} className={`tag ${r.tendency === 'Hợp' ? 'tag-moc' : 'tag-vermilion'}`} title={r.detail}>
+                  {r.type}: {r.label}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Dụng Thần Practical Guidance */}
@@ -332,6 +377,16 @@ export const BaziPanel: React.FC<BaziPanelProps> = ({ input, onChangeInput, onSa
           })}
         </div>
       </div>
+
+      {/* Gemini AI Box */}
+      <AiAnalysisBox
+        mode="bazi"
+        title="Luận Giải Sâu Bát Tự Với Gemini AI"
+        placeholder="VD: Phân tích sâu cách cục, Điều Hầu theo mùa sinh và Đại Vận hiện tại..."
+        chartData={aiPayload}
+        aiSettings={aiSettings}
+        onOpenSettings={onOpenSettings}
+      />
     </section>
   );
 };

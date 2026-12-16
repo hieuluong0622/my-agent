@@ -1,17 +1,19 @@
 import { useEffect, useState } from 'react';
-import { BookOpen, Compass, Flame, History, Trash2, X } from 'lucide-react';
+import { BookOpen, Compass, Flame, History, Layers, Settings, Trash2, X } from 'lucide-react';
 import { TuViPanel } from './components/TuViPanel';
 import { BaziPanel } from './components/BaziPanel';
 import { IChingPanel } from './components/IChingPanel';
+import { TimingPanel } from './components/TimingPanel';
 import type { TuViInput } from './engines/tuvi';
 import type { BaziInput } from './engines/bazi';
 import type { DivinationResult } from './engines/iching';
+import { type AiSettings, loadAiSettings, saveAiSettings } from './services/gemini';
 
-type ActiveTab = 'tuvi' | 'bazi' | 'iching';
+type ActiveTab = 'tuvi' | 'bazi' | 'timing' | 'iching';
 
 interface SavedEntry {
   id: string;
-  type: ActiveTab;
+  type: 'tuvi' | 'bazi' | 'iching';
   label: string;
   savedAt: string;
   payload: TuViInput | BaziInput | DivinationResult;
@@ -45,6 +47,9 @@ export function App() {
   const [baziInput, setBaziInput] = useState<BaziInput>(DEFAULT_BAZI);
   const [loadedIChing, setLoadedIChing] = useState<DivinationResult | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [aiModalOpen, setAiModalOpen] = useState(false);
+  const [aiSettings, setAiSettings] = useState<AiSettings>(() => loadAiSettings());
+  const [aiDraft, setAiDraft] = useState<AiSettings>(() => loadAiSettings());
   const [toast, setToast] = useState<string | null>(null);
   const [history, setHistory] = useState<SavedEntry[]>(() => {
     try {
@@ -68,7 +73,35 @@ export function App() {
     setTimeout(() => setToast(null), 2400);
   };
 
-  const handleSave = (type: ActiveTab, label: string, payload: SavedEntry['payload']) => {
+  // Sync birth info between Tử Vi & Bát Tự so Ứng Kỳ 5-layer cross-check stays aligned
+  const handleTuViChange = (next: TuViInput) => {
+    setTuviInput(next);
+    setBaziInput((prev) => ({
+      ...prev,
+      name: next.name,
+      day: next.day,
+      month: next.month,
+      year: next.year,
+      gender: next.gender,
+      hour: next.hourIndex === 0 ? 0 : next.hourIndex * 2 - 1,
+    }));
+  };
+
+  const handleBaziChange = (next: BaziInput) => {
+    setBaziInput(next);
+    const hourIdx = Math.floor(((next.hour + 1) % 24) / 2);
+    setTuviInput((prev) => ({
+      ...prev,
+      name: next.name,
+      day: next.day,
+      month: next.month,
+      year: next.year,
+      gender: next.gender,
+      hourIndex: hourIdx,
+    }));
+  };
+
+  const handleSave = (type: SavedEntry['type'], label: string, payload: SavedEntry['payload']) => {
     const entry: SavedEntry = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       type,
@@ -82,10 +115,10 @@ export function App() {
 
   const handleLoadEntry = (entry: SavedEntry) => {
     if (entry.type === 'tuvi') {
-      setTuviInput(entry.payload as TuViInput);
+      handleTuViChange(entry.payload as TuViInput);
       setActiveTab('tuvi');
     } else if (entry.type === 'bazi') {
-      setBaziInput(entry.payload as BaziInput);
+      handleBaziChange(entry.payload as BaziInput);
       setActiveTab('bazi');
     } else {
       setLoadedIChing(entry.payload as DivinationResult);
@@ -98,6 +131,21 @@ export function App() {
     setHistory((prev) => prev.filter((item) => item.id !== id));
   };
 
+  const openAiSettingsModal = () => {
+    setAiDraft(aiSettings);
+    setAiModalOpen(true);
+  };
+
+  const handleSaveAiSettings = (e: React.FormEvent) => {
+    e.preventDefault();
+    setAiSettings(aiDraft);
+    saveAiSettings(aiDraft);
+    setAiModalOpen(false);
+    showToast('Đã lưu cài đặt Cloudflare Worker & Mã truy cập');
+  };
+
+  const aiConnected = Boolean(aiSettings.workerUrl.trim() && aiSettings.passcode.trim());
+
   return (
     <div className="app-shell">
       <header className="app-header">
@@ -108,7 +156,7 @@ export function App() {
             </div>
             <div className="brand-text">
               <h1>Huyền Học Studio</h1>
-              <span className="brand-subtitle">Tử Vi Đẩu Số · Bát Tự Tứ Trụ · Kinh Dịch</span>
+              <span className="brand-subtitle">Tử Vi Nam–Bắc Phái · Bát Tự · Ứng Kỳ 5 Tầng · Kinh Dịch</span>
             </div>
           </div>
 
@@ -120,7 +168,7 @@ export function App() {
               onClick={() => setActiveTab('tuvi')}
             >
               <Compass size={16} />
-              Tử Vi Đẩu Số
+              Tử Vi
             </button>
             <button
               id="tab-bazi"
@@ -129,7 +177,16 @@ export function App() {
               onClick={() => setActiveTab('bazi')}
             >
               <Flame size={16} />
-              Bát Tự (Tứ Trụ)
+              Bát Tự
+            </button>
+            <button
+              id="tab-timing"
+              type="button"
+              className={`nav-tab ${activeTab === 'timing' ? 'active' : ''}`}
+              onClick={() => setActiveTab('timing')}
+            >
+              <Layers size={16} />
+              Ứng Kỳ 5 Tầng
             </button>
             <button
               id="tab-iching"
@@ -138,11 +195,25 @@ export function App() {
               onClick={() => setActiveTab('iching')}
             >
               <BookOpen size={16} />
-              Kinh Dịch (64 Quẻ)
+              Kinh Dịch
             </button>
           </nav>
 
           <div className="header-actions">
+            <button
+              id="open-ai-settings-btn"
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={openAiSettingsModal}
+            >
+              <Settings size={14} />
+              Cài đặt AI
+              <span
+                className="status-dot"
+                style={{ background: aiConnected ? 'var(--el-moc)' : 'var(--accent-ochre)' }}
+                aria-hidden="true"
+              />
+            </button>
             <button
               id="open-history-btn"
               type="button"
@@ -160,28 +231,42 @@ export function App() {
         {activeTab === 'tuvi' && (
           <TuViPanel
             input={tuviInput}
-            onChangeInput={setTuviInput}
+            onChangeInput={handleTuViChange}
             onSaveHistory={(label, payload) => handleSave('tuvi', label, payload)}
+            aiSettings={aiSettings}
+            onOpenSettings={openAiSettingsModal}
           />
         )}
         {activeTab === 'bazi' && (
           <BaziPanel
             input={baziInput}
-            onChangeInput={setBaziInput}
+            onChangeInput={handleBaziChange}
             onSaveHistory={(label, payload) => handleSave('bazi', label, payload)}
+            aiSettings={aiSettings}
+            onOpenSettings={openAiSettingsModal}
+          />
+        )}
+        {activeTab === 'timing' && (
+          <TimingPanel
+            tuviInput={tuviInput}
+            baziInput={baziInput}
+            aiSettings={aiSettings}
+            onOpenSettings={openAiSettingsModal}
           />
         )}
         {activeTab === 'iching' && (
           <IChingPanel
             loadedResult={loadedIChing}
             onSaveHistory={(label, payload) => handleSave('iching', label, payload)}
+            aiSettings={aiSettings}
+            onOpenSettings={openAiSettingsModal}
           />
         )}
       </main>
 
       <footer className="app-footer">
-        Huyền Học Studio · Tính toán lịch Âm–Dương Việt Nam (UTC+7) &amp; 24 Tiết Khí chạy 100% trên trình duyệt · Dữ liệu
-        chỉ lưu cục bộ trên thiết bị của bạn.
+        Huyền Học Studio · Thuật toán lịch Âm–Dương Việt Nam (UTC+7), 24 Tiết Khí &amp; 5 tầng Ứng Kỳ · Hỗ trợ luận giải
+        sâu qua Cloudflare Worker Gemini Proxy.
       </footer>
 
       {/* Toast Notification */}
@@ -202,6 +287,76 @@ export function App() {
           }}
         >
           {toast}
+        </div>
+      )}
+
+      {/* AI Settings Modal */}
+      {aiModalOpen && (
+        <div className="modal-backdrop" onClick={() => setAiModalOpen(false)}>
+          <div className="modal-panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Cài đặt kết nối Gemini AI">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.85rem' }}>
+              <h3>Cài Đặt Kết Nối Gemini AI (Cloudflare Worker)</h3>
+              <button
+                id="close-ai-settings-btn"
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setAiModalOpen(false)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <p style={{ margin: '0 0 1rem', fontSize: '0.84rem', color: 'var(--ink-secondary)' }}>
+              API Key Gemini của bạn được giữ bí mật hoàn toàn trong Cloudflare Worker Secrets. Trình duyệt chỉ lưu URL
+              Worker và Mã truy cập (Passcode) cục bộ trên thiết bị này.
+            </p>
+
+            <form onSubmit={handleSaveAiSettings} style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+              <div className="field">
+                <label htmlFor="ai-worker-url">Cloudflare Worker URL</label>
+                <input
+                  id="ai-worker-url"
+                  type="url"
+                  value={aiDraft.workerUrl}
+                  onChange={(e) => setAiDraft({ ...aiDraft, workerUrl: e.target.value })}
+                  placeholder="https://huyen-hoc-gemini-proxy.<ten>.workers.dev"
+                />
+              </div>
+
+              <div className="field">
+                <label htmlFor="ai-passcode">Mã truy cập (ACCESS_PASSCODE)</label>
+                <input
+                  id="ai-passcode"
+                  type="password"
+                  value={aiDraft.passcode}
+                  onChange={(e) => setAiDraft({ ...aiDraft, passcode: e.target.value })}
+                  placeholder="Nhập mã truy cập bạn đã cài trên Cloudflare..."
+                />
+              </div>
+
+              <div className="field">
+                <label htmlFor="ai-model">Model Gemini</label>
+                <select
+                  id="ai-model"
+                  value={aiDraft.model}
+                  onChange={(e) => setAiDraft({ ...aiDraft, model: e.target.value as AiSettings['model'] })}
+                >
+                  <option value="gemini-2.5-flash">gemini-2.5-flash (Nhanh · Tối ưu Free Tier)</option>
+                  <option value="gemini-2.5-pro">gemini-2.5-pro (Phân tích sâu nhất)</option>
+                  <option value="gemini-2.0-flash">gemini-2.0-flash (Nhẹ · Ổn định)</option>
+                </select>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '0.35rem' }}>
+                <button type="button" className="btn btn-secondary" onClick={() => setAiModalOpen(false)}>
+                  Hủy
+                </button>
+                <button id="save-ai-settings-btn" type="submit" className="btn btn-primary">
+                  Lưu cài đặt
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 

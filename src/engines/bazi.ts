@@ -1,8 +1,8 @@
 /**
- * Bát Tự (Tứ Trụ / Four Pillars of Destiny) Engine
- * Computes exact Solar-Term Year & Month Pillars, Day & Hour Pillars,
- * Tàng Can (Hidden Stems), Thập Thần (Ten Gods), Ngũ Hành balance,
- * Nhật Chủ strength, Dụng Thần / Hỷ Thần / Kỵ Thần, and 8 Đại Vận periods.
+ * Bát Tự (Tứ Trụ / Four Pillars of Destiny) Engine — Enhanced with Hình-Xung-Hợp-Hại & 5-Layer Ứng Kỳ
+ * Computes Solar-Term 4 Pillars, Hidden Stems, Ten Gods, Ngũ Hành balance,
+ * Nhật Chủ strength, Dụng/Hỷ/Kỵ Thần, 8 Đại Vận, Natal Stem/Branch Interactions,
+ * and 5-Layer Timing (Bản Mệnh → Đại Vận → Lưu Niên → Lưu Nguyệt → Lưu Nhật).
  */
 
 import {
@@ -10,6 +10,7 @@ import {
   CAN_ELEMENT,
   CAN_HAN,
   CAN_YINYANG,
+  CHI,
   ELEMENTS,
   type ElementKey,
   type CanChi,
@@ -31,8 +32,8 @@ export interface BaziInput {
   day: number;
   month: number;
   year: number;
-  hour: number;   // 0..23
-  minute: number; // 0..59
+  hour: number;
+  minute: number;
   gender: Gender;
 }
 
@@ -42,7 +43,7 @@ export interface HiddenStem {
   canHan: string;
   element: ElementKey;
   tenGod: string;
-  weight: number; // Chính khí 60, Trung khí 30, Dư khí 10
+  weight: number;
 }
 
 export interface Pillar {
@@ -72,10 +73,17 @@ export interface ElementStat {
   color: string;
 }
 
+export interface PillarInteraction {
+  type: 'Thiên Can Hợp' | 'Lục Hợp' | 'Tam Hợp' | 'Lục Xung' | 'Tương Hình' | 'Tương Hại';
+  tendency: 'Hợp' | 'Xung/Hình/Hại';
+  label: string;
+  detail: string;
+}
+
 export interface BaziChart {
   input: BaziInput;
   solarTerm: string;
-  pillars: [Pillar, Pillar, Pillar, Pillar]; // Năm, Tháng, Ngày, Giờ
+  pillars: [Pillar, Pillar, Pillar, Pillar];
   dayMaster: {
     canIndex: number;
     can: string;
@@ -86,9 +94,10 @@ export interface BaziChart {
     archetypeDesc: string;
   };
   elementStats: ElementStat[];
+  natalRelations: PillarInteraction[];
   strength: {
     level: 'Thân Vượng' | 'Thân Nhược' | 'Trung Hòa';
-    supportRatio: number; // % of elements supporting Day Master (Ấn + Tỷ)
+    supportRatio: number;
     explanation: string;
   };
   dungThan: {
@@ -103,20 +112,34 @@ export interface BaziChart {
   startAgeExact: string;
 }
 
-// Hidden stems per Earthly Branch (0=Tý .. 11=Hợi): [canIndex, weight][]
+export interface BaziTimingResult {
+  targetDateStr: string;
+  solarTerm: string;
+  daiVan: DaiVanPillar | null;
+  luuNien: { canChi: CanChi; tenGod: string };
+  luuNguyet: { canChi: CanChi; tenGod: string };
+  luuNhat: { canChi: CanChi; tenGod: string };
+  canRole: 'Dụng/Hỷ Thần' | 'Kỵ Thần' | 'Trung tính';
+  chiRole: 'Dụng/Hỷ Thần' | 'Kỵ Thần' | 'Trung tính';
+  interactions: PillarInteraction[];
+  score: number; // -2..+2
+  tone: 'Thuận lợi' | 'Cân bằng' | 'Cẩn trọng';
+  summary: string;
+}
+
 const HIDDEN_STEMS_BY_CHI: [number, number][][] = [
-  [[9, 100]],                      // Tý: Quý
-  [[5, 60], [9, 30], [7, 10]],     // Sửu: Kỷ, Quý, Tân
-  [[0, 60], [2, 30], [4, 10]],     // Dần: Giáp, Bính, Mậu
-  [[1, 100]],                      // Mão: Ất
-  [[4, 60], [1, 30], [9, 10]],     // Thìn: Mậu, Ất, Quý
-  [[2, 60], [6, 30], [4, 10]],     // Tỵ: Bính, Canh, Mậu
-  [[3, 70], [5, 30]],              // Ngọ: Đinh, Kỷ
-  [[5, 60], [3, 30], [1, 10]],     // Mùi: Kỷ, Đinh, Ất
-  [[6, 60], [8, 30], [4, 10]],     // Thân: Canh, Nhâm, Mậu
-  [[7, 100]],                      // Dậu: Tân
-  [[4, 60], [7, 30], [3, 10]],     // Tuất: Mậu, Tân, Đinh
-  [[8, 70], [0, 30]],              // Hợi: Nhâm, Giáp
+  [[9, 100]],
+  [[5, 60], [9, 30], [7, 10]],
+  [[0, 60], [2, 30], [4, 10]],
+  [[1, 100]],
+  [[4, 60], [1, 30], [9, 10]],
+  [[2, 60], [6, 30], [4, 10]],
+  [[3, 70], [5, 30]],
+  [[5, 60], [3, 30], [1, 10]],
+  [[6, 60], [8, 30], [4, 10]],
+  [[7, 100]],
+  [[4, 60], [7, 30], [3, 10]],
+  [[8, 70], [0, 30]],
 ];
 
 const DAY_MASTER_ARCHETYPES: Record<number, { title: string; desc: string }> = {
@@ -145,8 +168,96 @@ const TRANG_SINH_12 = [
   'Bệnh', 'Tử', 'Mộ', 'Tuyệt', 'Thai', 'Dưỡng',
 ];
 
-// Tràng Sinh starting Chi for each of the 10 Heavenly Stems (0=Giáp..9=Quý)
 const STEM_TRANG_SINH_START = [11, 6, 2, 9, 2, 9, 5, 0, 8, 3];
+
+// Branch relation lookup pairs
+const LUC_HOP_PAIRS: [number, number, string][] = [
+  [0, 1, 'Tý–Sửu hợp Thổ'],
+  [2, 11, 'Dần–Hợi hợp Mộc'],
+  [3, 10, 'Mão–Tuất hợp Hỏa'],
+  [4, 9, 'Thìn–Dậu hợp Kim'],
+  [5, 8, 'Tỵ–Thân hợp Thủy'],
+  [6, 7, 'Ngọ–Mùi hợp Hỏa/Thổ'],
+];
+
+const TUONG_HAI_PAIRS: [number, number][] = [
+  [0, 7], [1, 6], [2, 5], [3, 4], [8, 11], [9, 10],
+];
+
+const TUONG_HINH_PAIRS: [number, number][] = [
+  [0, 3], [2, 5], [5, 8], [8, 2], [1, 10], [10, 7], [7, 1],
+];
+
+const TAM_HOP_GROUPS: [number, number, number, string][] = [
+  [8, 0, 4, 'Thân–Tý–Thìn tam hợp Thủy'],
+  [2, 6, 10, 'Dần–Ngọ–Tuất tam hợp Hỏa'],
+  [11, 3, 7, 'Hợi–Mão–Mùi tam hợp Mộc'],
+  [5, 9, 1, 'Tỵ–Dậu–Sửu tam hợp Kim'],
+];
+
+function checkPairInteraction(
+  aLabel: string,
+  a: CanChi,
+  bLabel: string,
+  b: CanChi
+): PillarInteraction[] {
+  const out: PillarInteraction[] = [];
+  // Thiên Can Ngũ Hợp: |c1 - c2| === 5
+  if (Math.abs(a.canIndex - b.canIndex) === 5) {
+    out.push({
+      type: 'Thiên Can Hợp',
+      tendency: 'Hợp',
+      label: `${a.can}–${b.can} hợp (${aLabel} & ${bLabel})`,
+      detail: 'Tăng tính gắn kết, hợp tác và hóa giải xung đột ở tầng Thiên Can.',
+    });
+  }
+  // Địa Chi Lục Xung: |z1 - z2| === 6
+  if (Math.abs(a.chiIndex - b.chiIndex) === 6) {
+    out.push({
+      type: 'Lục Xung',
+      tendency: 'Xung/Hình/Hại',
+      label: `${a.chi}–${b.chi} xung (${aLabel} & ${bLabel})`,
+      detail: 'Chủ sự biến động, di chuyển, thay đổi kế hoạch hoặc va chạm quan điểm.',
+    });
+  }
+  // Địa Chi Lục Hợp
+  const lh = LUC_HOP_PAIRS.find(
+    ([x, y]) => (a.chiIndex === x && b.chiIndex === y) || (a.chiIndex === y && b.chiIndex === x)
+  );
+  if (lh) {
+    out.push({
+      type: 'Lục Hợp',
+      tendency: 'Hợp',
+      label: `${lh[2]} (${aLabel} & ${bLabel})`,
+      detail: 'Tạo sự nâng đỡ, dễ đạt thỏa thuận và tìm được tiếng nói chung.',
+    });
+  }
+  // Tương Hại
+  const hai = TUONG_HAI_PAIRS.some(
+    ([x, y]) => (a.chiIndex === x && b.chiIndex === y) || (a.chiIndex === y && b.chiIndex === x)
+  );
+  if (hai) {
+    out.push({
+      type: 'Tương Hại',
+      tendency: 'Xung/Hình/Hại',
+      label: `${a.chi}–${b.chi} hại (${aLabel} & ${bLabel})`,
+      detail: 'Dễ phát sinh hiểu lầm ngầm, trục trặc nhỏ hoặc cảm xúc nhạy cảm.',
+    });
+  }
+  // Tương Hình
+  const hinh = TUONG_HINH_PAIRS.some(
+    ([x, y]) => (a.chiIndex === x && b.chiIndex === y) || (a.chiIndex === y && b.chiIndex === x)
+  );
+  if (hinh) {
+    out.push({
+      type: 'Tương Hình',
+      tendency: 'Xung/Hình/Hại',
+      label: `${a.chi}–${b.chi} hình (${aLabel} & ${bLabel})`,
+      detail: 'Gây áp lực nội tâm, đòi hỏi sự kỷ luật và kiểm tra kỹ giấy tờ/lời nói.',
+    });
+  }
+  return out;
+}
 
 export function getTenGod(dayCanIndex: number, targetCanIndex: number): string {
   const dayEl = CAN_ELEMENT[dayCanIndex];
@@ -171,7 +282,6 @@ function getStemTruongSinh(dayCanIndex: number, chiIndex: number): string {
 export function calculateBazi(input: BaziInput): BaziChart {
   const solarInfo = getBaziSolarYearMonth(input.day, input.month, input.year, input.hour, input.minute, 7);
   const jdBase = jdFromDate(input.day, input.month, input.year);
-  // If hour >= 23, Bát Tự day pillar advances to the next day (Early Tý convention)
   const jdForDay = input.hour >= 23 ? jdBase + 1 : jdBase;
 
   const yearCC = getYearCanChi(solarInfo.baziYear);
@@ -205,7 +315,26 @@ export function calculateBazi(input: BaziInput): BaziChart {
     buildPillar('Trụ Giờ', hourCC),
   ];
 
-  // Weighted Ngũ Hành score (Month Branch = 2.5x weight, other branches = 1.2x, stems = 1.0x)
+  // Detect natal Hình-Xung-Hợp-Hại among the 4 pillars
+  const natalRelations: PillarInteraction[] = [];
+  for (let i = 0; i < 4; i++) {
+    for (let j = i + 1; j < 4; j++) {
+      natalRelations.push(...checkPairInteraction(pillars[i].title, pillars[i].canChi, pillars[j].title, pillars[j].canChi));
+    }
+  }
+  const branchSet = new Set(pillars.map((p) => p.canChi.chiIndex));
+  TAM_HOP_GROUPS.forEach(([a, b, c, desc]) => {
+    if (branchSet.has(a) && branchSet.has(b) && branchSet.has(c)) {
+      natalRelations.push({
+        type: 'Tam Hợp',
+        tendency: 'Hợp',
+        label: desc,
+        detail: 'Hội đủ bộ Tam Hợp trong Tứ Trụ — tạo dòng khí tụ mạnh theo ngũ hành hợp cục.',
+      });
+    }
+  });
+
+  // Weighted Ngũ Hành score
   const rawScores: Record<ElementKey, number> = { moc: 0, hoa: 0, tho: 0, kim: 0, thuy: 0 };
   pillars.forEach((p, idx) => {
     rawScores[p.canChi.canElement] += 100;
@@ -232,12 +361,11 @@ export function calculateBazi(input: BaziInput): BaziChart {
     };
   });
 
-  // Determine Nhật Chủ strength (Ấn + Tỷ vs Tài + Quan + Thực Thương)
   const elIdx = elementOrder.indexOf(dayEl);
-  const resourceEl = elementOrder[(elIdx + 4) % 5]; // Sinh Nhật Chủ (Ấn)
-  const outputEl = elementOrder[(elIdx + 1) % 5];   // Nhật Chủ sinh (Thực Thương)
-  const wealthEl = elementOrder[(elIdx + 2) % 5];   // Nhật Chủ khắc (Tài)
-  const officerEl = elementOrder[(elIdx + 3) % 5];  // Khắc Nhật Chủ (Quan Sát)
+  const resourceEl = elementOrder[(elIdx + 4) % 5];
+  const outputEl = elementOrder[(elIdx + 1) % 5];
+  const wealthEl = elementOrder[(elIdx + 2) % 5];
+  const officerEl = elementOrder[(elIdx + 3) % 5];
 
   const supportScore = rawScores[dayEl] + rawScores[resourceEl];
   const supportRatio = Math.round((supportScore / totalScore) * 100);
@@ -265,14 +393,12 @@ export function calculateBazi(input: BaziInput): BaziChart {
     ky = [sorted[4].key];
   }
 
-  // Đại Vận (8 ten-year pillars)
   const isYangYear = yearCC.canIndex % 2 === 0;
   const isForward = (isYangYear && input.gender === 'nam') || (!isYangYear && input.gender === 'nu');
   const daysToTerm = isForward
     ? Math.max(0.5, solarInfo.nextTietJD - solarInfo.jdnExact)
     : Math.max(0.5, solarInfo.jdnExact - solarInfo.prevTietJD);
 
-  // 3 days = 1 year, 1 day = 4 months
   const exactYears = daysToTerm / 3;
   const startAge = Math.max(1, Math.round(exactYears));
   const wholeYears = Math.floor(exactYears);
@@ -311,6 +437,7 @@ export function calculateBazi(input: BaziInput): BaziChart {
       archetypeDesc: DAY_MASTER_ARCHETYPES[dayCanIndex].desc,
     },
     elementStats,
+    natalRelations,
     strength: { level, supportRatio, explanation },
     dungThan: {
       dung,
@@ -322,5 +449,83 @@ export function calculateBazi(input: BaziInput): BaziChart {
     daiVan,
     daiVanDirection: isForward ? 'Thuận hành' : 'Nghịch hành',
     startAgeExact,
+  };
+}
+
+/**
+ * 5-Layer Bát Tự Ứng Kỳ (Bản Mệnh → Đại Vận → Lưu Niên → Lưu Nguyệt → Lưu Nhật)
+ */
+export function calculateBaziTiming(
+  chart: BaziChart,
+  targetDay: number,
+  targetMonth: number,
+  targetYear: number
+): BaziTimingResult {
+  const solarInfo = getBaziSolarYearMonth(targetDay, targetMonth, targetYear, 12, 0, 7);
+  const jdTarget = jdFromDate(targetDay, targetMonth, targetYear);
+
+  const lnYearCC = getYearCanChi(solarInfo.baziYear);
+  const lnMonthCC = getMonthCanChi(lnYearCC.canIndex, solarInfo.monthOrderFromDan);
+  const lnDayCC = getDayCanChi(jdTarget);
+
+  const age = Math.max(0, targetYear - chart.input.year);
+  const activeDaiVan = chart.daiVan.find((d) => age >= d.startAge && age <= d.endAge) ?? null;
+
+  const dayCanIdx = chart.dayMaster.canIndex;
+  const luuNien = { canChi: lnYearCC, tenGod: getTenGod(dayCanIdx, lnYearCC.canIndex) };
+  const luuNguyet = { canChi: lnMonthCC, tenGod: getTenGod(dayCanIdx, lnMonthCC.canIndex) };
+  const luuNhat = { canChi: lnDayCC, tenGod: getTenGod(dayCanIdx, lnDayCC.canIndex) };
+
+  const getRole = (el: ElementKey): 'Dụng/Hỷ Thần' | 'Kỵ Thần' | 'Trung tính' => {
+    if (chart.dungThan.dung.includes(el)) return 'Dụng/Hỷ Thần';
+    if (chart.dungThan.ky.includes(el)) return 'Kỵ Thần';
+    return 'Trung tính';
+  };
+
+  const canRole = getRole(lnDayCC.canElement);
+  const chiRole = getRole(lnDayCC.chiElement);
+
+  // Interactions between Lưu Nhật and Natal Pillars, Đại Vận, Lưu Niên
+  const interactions: PillarInteraction[] = [];
+  chart.pillars.forEach((p) => {
+    interactions.push(...checkPairInteraction('Lưu Nhật', lnDayCC, p.title, p.canChi));
+  });
+  if (activeDaiVan) {
+    interactions.push(...checkPairInteraction('Lưu Nhật', lnDayCC, `Đại Vận (${activeDaiVan.canChi.label})`, activeDaiVan.canChi));
+  }
+  interactions.push(...checkPairInteraction('Lưu Nhật', lnDayCC, `Lưu Niên (${lnYearCC.label})`, lnYearCC));
+
+  // Score calculation
+  let score = 0;
+  if (canRole === 'Dụng/Hỷ Thần') score += 0.8;
+  if (canRole === 'Kỵ Thần') score -= 0.8;
+  if (chiRole === 'Dụng/Hỷ Thần') score += 1.0;
+  if (chiRole === 'Kỵ Thần') score -= 1.0;
+
+  interactions.forEach((it) => {
+    if (it.type === 'Lục Xung') score -= 0.7;
+    else if (it.type === 'Tương Hình' || it.type === 'Tương Hại') score -= 0.4;
+    else if (it.tendency === 'Hợp') score += 0.4;
+  });
+
+  const clampedScore = Math.max(-2, Math.min(2, Math.round(score)));
+  const tone: BaziTimingResult['tone'] =
+    clampedScore >= 1 ? 'Thuận lợi' : clampedScore <= -1 ? 'Cẩn trọng' : 'Cân bằng';
+
+  const summary = `Lưu Nhật ${lnDayCC.label} (${luuNhat.tenGod}) — Can ${ELEMENTS[lnDayCC.canElement].name} (${canRole}), Chi ${CHI[lnDayCC.chiIndex]}·${ELEMENTS[lnDayCC.chiElement].name} (${chiRole}). Phát hiện ${interactions.length} điểm tương tác Xung/Hợp/Hình/Hại. Trạng thái Bát Tự: ${tone}.`;
+
+  return {
+    targetDateStr: `${String(targetDay).padStart(2, '0')}/${String(targetMonth).padStart(2, '0')}/${targetYear}`,
+    solarTerm: getSolarTermName(jdTarget, 12, 7),
+    daiVan: activeDaiVan,
+    luuNien,
+    luuNguyet,
+    luuNhat,
+    canRole,
+    chiRole,
+    interactions,
+    score: clampedScore,
+    tone,
+    summary,
   };
 }

@@ -1,0 +1,7 @@
+name = "huyen-hoc-gemini-proxy"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+
+[vars]
+ALLOWED_ORIGIN = "https://hieuluong0622.github.io"
+DEFAULT_MODEL = "gemini-2.5-flash"
